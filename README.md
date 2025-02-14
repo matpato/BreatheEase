@@ -29,6 +29,6 @@
         </a>
     </div>
     <div style="flex: 3; text-align: left; padding-left: 20px;">
-        <h3>eXplainable Ensemble Feature Ranking</h3>
+        <h3>Breathe Ease</h3>
     </div>
 </div>
