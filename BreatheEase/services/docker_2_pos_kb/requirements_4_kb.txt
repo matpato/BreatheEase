@@ -1,0 +1,34 @@
+# Pacotes principais
+configargparse==1.7.1
+pandas==2.3.1
+rdflib==7.1.4
+mysql-connector-python==8.3.0
+
+# Dependências de rede e dados
+requests==2.31.0
+# requests==2.32.3
+networkx==3.2.1
+pyparsing==3.1.1
+isodate==0.7.2
+# numpy==1.26.4
+numpy==1.23.5
+
+# Banco de dados
+SQLAlchemy==2.0.29
+pymysql==1.1.0
+
+# Computação científica
+scipy==1.13.1
+scikit-learn==1.4.2
+
+# XML e bioinformática
+lxml==5.2.1
+bioservices==1.10.0
+# bioservices==1.12.0
+
+# Quimioinformática e fingerprints moleculares
+rdkit==2023.9.6
+
+beautifulsoup4==4.12.3
+
+implicit==0.7.0

@@ -1,0 +1,2 @@
+-r requirements_base_pre_kb.txt
+biopython==1.85

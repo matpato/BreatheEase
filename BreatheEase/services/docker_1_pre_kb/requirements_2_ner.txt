@@ -1,0 +1,6 @@
+-r requirements_base_pre_kb.txt
+stanza==1.10.1
+merpy==1.7.13
+nltk==3.8.1
+numpy==1.24.3
+#ssmpy==0.2.7

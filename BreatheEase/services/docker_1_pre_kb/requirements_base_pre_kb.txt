@@ -1,0 +1,8 @@
+#   Utilitários básicos
+configargparse==1.7.1
+tqdm==4.67.1
+pandas==2.3.0
+requests==2.32.4
+langdetect==1.0.9
+beautifulsoup4==4.13.4
+ssmpy
