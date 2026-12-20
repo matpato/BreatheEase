@@ -74,7 +74,7 @@ Edite o ficheiro `config/config.ini` e ajuste, pelo menos, os seguintes parâmet
 #### 2. Executar o *pipeline*
 
 ```bash
-python3 run_2.py
+python3 run.py
 ```
 
 Surge um menu interativo com as fases 0 a 6 e as opções **Executar todas as fases**, **Imprimir arquitetura do projeto**, **Limpar ambiente Docker** e **Sair**. Na primeira execução de cada fase, as imagens Docker são construídas a partir de `services/`.
