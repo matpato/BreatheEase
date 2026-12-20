@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -129,14 +133,14 @@ def update_csv_file(path_log: str, csv_path: str, removed_ids: List[str]) -> Non
         Remove arquivos JSON duplicados baseados em conteúdo chave (Título, Autores, Resumo).
     Args:
         path_log (str): Caminho para o arquivo de log.
-        json_dir (str): Diretório contendo os arquivos JSON.
+        json_dir (str): Diretoria contendo os arquivos JSON.
         csv_records (Dict[Tuple[str, str, str], Set[str]]): Dicionário de registros do CSV para referência.
     Returns:
         List[str]: IDs dos arquivos JSON removidos (sem extensão .json)
 """
 def remove_duplicate_json_files(path_log: str, json_dir: str, csv_records: Dict[Tuple[str, str, str], Set[str]]) -> List[str]:
     if not os.path.exists(json_dir):
-        message_error   =   f"Diretório JSON {json_dir} não encontrado!"
+        message_error   =   f"Diretoria JSON {json_dir} não encontrado!"
         log_and_print(path_log, message_error, "error")
         return []
     

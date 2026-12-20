@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -18,7 +22,7 @@
 import os                           #   Fornece funcionalidades para interagir com o sistema de arquivos e variáveis de ambiente
 import traceback                    #   Facilita o rastreio e tratamento de exceções com detalhes completos do stack trace
 import hashlib                      #   Fornece algoritmos seguros de hash (SHA1, SHA256, MD5) para criptografia e verificação de dados
-from pathlib import Path            #   Fornece uma interface orientada a objetos para manipulação de caminhos de arquivos e diretórios
+from pathlib import Path            #   Fornece uma interface orientada a objetos para manipulação de caminhos de arquivos e diretorias
 from collections import defaultdict #   Para contagem eficiente de relações autor-entidade
 
 #   Manipulação de tempo e datas
@@ -171,7 +175,7 @@ def process_data(path_log: str, articles_df: pd.DataFrame, merpy_entities_df: pd
                  stanza_entities_df: pd.DataFrame, path_to_blacklist: str) -> List[List[str]]:
     log_and_print(path_log, "Iniciando processamento dos dados...", "normal")
 
-    # ALTERAÇÃO: Usar defaultdict para contar relações únicas (autor, entidade, ano)
+    # Usar defaultdict para contar relações únicas (autor, entidade, ano)
     relation_counter = defaultdict(int)
     blacklist = get_blacklist(path_to_blacklist)
 
@@ -229,7 +233,7 @@ def process_data(path_log: str, articles_df: pd.DataFrame, merpy_entities_df: pd
         if entities.empty:
             continue
             
-        # ALTERAÇÃO: Contar relações únicas em vez de criar múltiplas entradas
+        # Contar relações únicas em vez de criar múltiplas entradas
         articles_with_relations += 1
         for author in authors:
             for _, entity in entities.iterrows():
@@ -239,7 +243,7 @@ def process_data(path_log: str, articles_df: pd.DataFrame, merpy_entities_df: pd
                 # Incrementar contador para esta relação
                 relation_counter[relation_key] += 1
     
-    # ALTERAÇÃO: Converter contador em lista de relações
+    # Converter contador em lista de relações
     user_item_rating = []
     for (author, item_id, item_name, year), count in relation_counter.items():
         user_item_rating.append([author, item_id, item_name, count, year])
@@ -345,22 +349,21 @@ def create_final_dataset(path_log: str, data: List[List[str]], path_to_ds: str) 
     )
     log_and_print(path_log, info, "info")
 
-    # ALTERAÇÃO: Não é necessário agrupar e somar pois os ratings já estão corretos
-    # Manter apenas a adição do ID numérico para usuários
+    # Manter a adição do ID numérico para usuários
     final_df = df.copy()
     final_df['user'] = final_df['user_name'].astype('category').cat.codes
     
     #   Ordenar colunas
     final_df = final_df[['user', 'user_name', 'item', 'item_name', 'rating', 'year']]
     
-    # NOVA LINHA: Ordenar o dataset
+    # Ordenar o dataset
     final_df = final_df.sort_values(by=['user', 'item', 'rating', 'year'], ascending=[True, True, False, False]).reset_index(drop=True)
 
     log_and_print(path_log, "Exemplo do dataset final:", "normal")
     message_df = final_df.head(3).to_string()
     log_and_print(path_log, message_df, "normal")
 
-    #   Verificar diretório de saída
+    #   Verificar diretoria de saída
     output_dir = Path(path_to_ds).parent
     output_dir.mkdir(parents=True, exist_ok=True)
 

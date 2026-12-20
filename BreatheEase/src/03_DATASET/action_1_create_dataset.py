@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -18,7 +22,7 @@
 import os                           #   Fornece funcionalidades para interagir com o sistema de arquivos e variáveis de ambiente
 import traceback                    #   Facilita o rastreio e tratamento de exceções com detalhes completos do stack trace
 import hashlib                      #   Fornece algoritmos seguros de hash (SHA1, SHA256, MD5) para criptografia e verificação de dados
-from pathlib import Path            #   Fornece uma interface orientada a objetos para manipulação de caminhos de arquivos e diretórios
+from pathlib import Path            #   Fornece uma interface orientada a objetos para manipulação de caminhos de arquivos e diretorias
 
 #   Manipulação de tempo e datas
 from datetime import datetime   #   Fornece classes para manipulação avançada de datas e horas
@@ -55,7 +59,7 @@ from utils.u3_dataset.utils_3_0_metadata import (
 # ------------------------------------  DIRETORIAS  ----------------------------------- #
 """
     Objetivo:
-        Prepara a diretoria de saída para o dataset, convertendo caminhos e criando diretórios necessários.
+        Prepara a diretoria de saída para o dataset, convertendo caminhos e criando diretorias necessários.
     Args:
         cfg (MyConfiguration): Instância de configuração do projeto contendo caminhos.
 """
@@ -435,7 +439,7 @@ def create_final_dataset(path_log: str, data: List[List[str]], path_to_ds: str) 
     message_df = final_df.head(3).to_string()
     log_and_print(path_log, message_df, "normal")
 
-    #   Verificar diretório de saída
+    #   Verificar diretoria de saída
     output_dir = Path(path_to_ds).parent
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -462,7 +466,7 @@ def create_final_dataset(path_log: str, data: List[List[str]], path_to_ds: str) 
         Função principal que orquestra a criação do dataset.
     Fluxo:
         1. Obtém configurações do projeto
-        2. Prepara diretórios e logs
+        2. Prepara diretorias e logs
         3. Carrega dados de entrada
         4. Processa relações autor-entidade
         5. Cria e salva dataset final

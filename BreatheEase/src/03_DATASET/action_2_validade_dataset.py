@@ -1,10 +1,18 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
-"""
-Script de validação para datasets do sistema de recomendação CORD-19
-Verifica se o dataset atende às condições mínimas e recomenda parâmetros de configuração
-"""
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
 
 import pandas as pd
 import numpy as np
@@ -17,8 +25,8 @@ import os
 # # ============================================================
 # # CONFIGURAÇÃO: Defina o caminho do seu dataset aqui
 # DATASET_PATH = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\subsets\dataset_merpy.csv"  # Altere para o caminho do seu dataset
-# # CONFIGURAÇÃO: Defina o diretório onde os gráficos serão salvos
-# OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation"  # Altere para o diretório desejado
+# # CONFIGURAÇÃO: Defina o diretoria onde os gráficos serão salvos
+# OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation"  # Altere para o diretoria desejado
 
 
 # # ==========================================================
@@ -26,8 +34,8 @@ import os
 # # ==========================================================
 # # CONFIGURAÇÃO: Defina o caminho do seu dataset aqui
 # DATASET_PATH = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\subsets\dataset_ontology_chebi.csv"  # Altere para o caminho do seu dataset
-# # CONFIGURAÇÃO: Defina o diretório onde os gráficos serão salvos
-# OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation\chebi"  # Altere para o diretório desejado
+# # CONFIGURAÇÃO: Defina o diretoria onde os gráficos serão salvos
+# OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation\chebi"  # Altere para o diretoria desejado
 
 
 # # ==========================================================
@@ -35,8 +43,8 @@ import os
 # # ==========================================================
 # # CONFIGURAÇÃO: Defina o caminho do seu dataset aqui
 # DATASET_PATH = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\subsets\dataset_ontology_doid.csv"  # Altere para o caminho do seu dataset
-# # CONFIGURAÇÃO: Defina o diretório onde os gráficos serão salvos
-# OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation\doid"  # Altere para o diretório desejado
+# # CONFIGURAÇÃO: Defina o diretoria onde os gráficos serão salvos
+# OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation\doid"  # Altere para o diretoria desejado
 
 
 # # ==========================================================
@@ -44,8 +52,8 @@ import os
 # # ==========================================================
 # # CONFIGURAÇÃO: Defina o caminho do seu dataset aqui
 # DATASET_PATH = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\subsets\dataset_ontology_go.csv"  # Altere para o caminho do seu dataset
-# # CONFIGURAÇÃO: Defina o diretório onde os gráficos serão salvos
-# OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation\go"  # Altere para o diretório desejado
+# # CONFIGURAÇÃO: Defina o diretoria onde os gráficos serão salvos
+# OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation\go"  # Altere para o diretoria desejado
 
 
 # ==========================================================
@@ -53,8 +61,8 @@ import os
 # ==========================================================
 # CONFIGURAÇÃO: Defina o caminho do seu dataset aqui
 DATASET_PATH = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\subsets\dataset_ontology_hp.csv"  # Altere para o caminho do seu dataset
-# CONFIGURAÇÃO: Defina o diretório onde os gráficos serão salvos
-OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation_hp"  # Altere para o diretório desejado
+# CONFIGURAÇÃO: Defina o diretoria onde os gráficos serão salvos
+OUTPUT_DIR = r"D:\Fabio\ESCOLA\MESTRADO\DISCIPLINAS\TESE\2425\TRABALHO\1_PRÁTICA\v11\TFM6_BreatheEase_Scholar\data\results\03_dataset\validation_hp"  # Altere para o diretoria desejado
 
 
 def validate_dataset(file_path, verbose=True):
@@ -69,7 +77,7 @@ def validate_dataset(file_path, verbose=True):
         dict: Dicionário com resultados da validação e recomendações
     """
     
-    # Tentar carregar o dataset com tratamento de tipos mistos
+    # carregar o dataset com tratamento de tipos mistos
     try:
         # Primeiro verificar se o arquivo tem cabeçalho
         with open(file_path, 'r') as f:
@@ -280,29 +288,29 @@ def print_validation_report(results, file_path):
     print(f"Arquivo: {file_path}")
     
     if not results['is_valid']:
-        print(f"❌ DATASET INVÁLIDO: {results.get('error', 'Erro desconhecido')}")
+        print(f"DATASET INVÁLIDO: {results.get('error', 'Erro desconhecido')}")
         return
     
-    print("✅ Dataset carregado com sucesso")
-    print("\n📊 ESTATÍSTICAS:")
+    print("Dataset carregado com sucesso")
+    print("\nESTATÍSTICAS:")
     for key, value in results['statistics'].items():
         if key != 'size_category':
             print(f"   {key.replace('_', ' ').title()}: {value}")
     
-    print(f"\n📈 CATEGORIA DE TAMANHO: {results['statistics']['size_category'].upper()}")
+    print(f"\nCATEGORIA DE TAMANHO: {results['statistics']['size_category'].upper()}")
     
     if results['warnings']:
-        print("\n⚠️  AVISOS:")
+        print("\n AVISOS:")
         for warning in results['warnings']:
             print(f"   • {warning}")
     else:
-        print("\n✅ Nenhum problema identificado")
+        print("\nNenhum problema identificado")
     
-    print("\n🎯 RECOMENDAÇÕES DE PARÂMETROS:")
+    print("\nRECOMENDAÇÕES DE PARÂMETROS:")
     for key, value in results['recommendations'].items():
         print(f"   {key}: {value}")
     
-    print("\n💡 ONTOLOGIAS IDENTIFICADAS:")
+    print("\nONTOLOGIAS IDENTIFICADAS:")
     ontologies = results['statistics']['unique_ontologies']
     if ontologies:
         # Carregar dados novamente para contar itens por ontologia
@@ -327,7 +335,7 @@ def generate_distribution_plots(file_path):
     """
     Gera gráficos de distribuição para análise visual do dataset
     """
-    # Criar diretório de saída se não existir
+    # Criar diretoria de saída se não existir
     if not os.path.exists(OUTPUT_DIR):
         os.makedirs(OUTPUT_DIR)
     
@@ -373,7 +381,7 @@ def generate_distribution_plots(file_path):
         plt.savefig(os.path.join(OUTPUT_DIR, 'year_distribution.png'))
         plt.close()
     
-    print(f"\n📈 Gráficos de distribuição salvos em: {OUTPUT_DIR}")
+    print(f"\nGráficos de distribuição salvos em: {OUTPUT_DIR}")
     print("   - user_interactions_distribution.png")
     print("   - item_interactions_distribution.png")
     if len(valid_years) > 0:
@@ -385,9 +393,9 @@ if __name__ == "__main__":
     # Executar a validação com o caminho definido na variável DATASET_PATH
     results = validate_dataset(DATASET_PATH, verbose=True)
     
-    # Exemplo de como usar os resultados para configurar outros scripts
+    # Sugestão de configuração de outros scripts
     if results['is_valid']:
-        print("\n🎯 CONFIGURAÇÃO SUGERIDA PARA OS SCRIPTS:")
+        print("\n CONFIGURAÇÃO SUGERIDA PARA OS SCRIPTS:")
         print(f"# No config.ini ou nos scripts de treinamento, use:")
         print(f"min_user_interactions = {results['recommendations']['min_user_interactions']}")
         print(f"test_size = {results['recommendations']['test_size']}")
@@ -396,7 +404,7 @@ if __name__ == "__main__":
         print(f"neg_ratio = {results['recommendations']['neg_ratio']}")
         
         # Exemplo de como atualizar um arquivo de configuração
-        print(f"\n💡 Para atualizar automaticamente o config.ini, você pode:")
+        print(f"\n Para atualizar automaticamente o config.ini, você pode:")
         print("   - Copiar e colar os valores acima")
         print("   - Ou executar um script de atualização de configuração")
     

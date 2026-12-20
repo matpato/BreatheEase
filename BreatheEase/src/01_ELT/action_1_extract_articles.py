@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -86,25 +90,41 @@ def main():
     #   Preparar diretoria
     prepare_dir(config)
 
+    # Inicializar contadores
+    pubmed_count = 0
+    semantic_scholar_count = 0
+    medrxiv_count = 0
+    total_extracted = 0
+
     #   Extrair artigos da PubMed
     log_and_print(path_log, "Pesquisa PubMed", "action")
-    extract_pubmed(config)
+    pubmed_count = extract_pubmed(config)
     time.sleep(5)
 
     #   Extrair artigos da Semantic Scholar
     log_and_print(path_log, "Pesquisa Semantic Scholar", "action")
-    # extract_semantic_scholar(config)
+    semantic_scholar_count = extract_semantic_scholar(config)
     time.sleep(5)
 
     #   Extrair artigos da MedRxiv
     log_and_print(path_log, "Pesquisa MedRxiv", "action")
-    # extract_medrxiv(config)
+    medrxiv_count = extract_medrxiv(config)
     time.sleep(5)
+
+    # Calcular total
+    total_extracted = pubmed_count + semantic_scholar_count + medrxiv_count
+
+    # Resumo da extração
+    log_and_print(path_log, "Resumo da Extração", "step")
+    log_and_print(path_log, f"PubMed: {pubmed_count} artigos", "info")
+    log_and_print(path_log, f"Semantic Scholar: {semantic_scholar_count} artigos", "info")
+    log_and_print(path_log, f"MedRxiv: {medrxiv_count} artigos", "info")
+    log_and_print(path_log, f"TOTAL: {total_extracted} artigos", "success")
 
     # Guardar Metadados
     metadata = f'Run: python action_1_extract_articles.py \n \
-        Date: {datetime.now()} \n  \
-        Duration: {datetime.now() - start} \n\
+        Data: {datetime.now()} \n  \
+        Duração: {datetime.now() - start} \n\
     '
     log_close(path_log, metadata)
 

@@ -1,12 +1,16 @@
 #########################################################################################
-#                                                                                       #  
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
 #                                                                                       #
-#   ISEL                                                                                #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -67,11 +71,11 @@ def prepare_dir(cfg: MyConfiguration) -> str:
 # ---------------------------------------  JSON  -------------------------------------- #
 """
     Objetivo:
-        Move arquivos JSON inválidos para diretório específico e retorna IDs correspondentes.
+        Move arquivos JSON inválidos para diretoria específico e retorna IDs correspondentes.
     Args:
         path_log (str): Caminho para arquivo de log
-        json_dir (str): Diretório de origem dos JSONs
-        invalid_dir (str): Diretório de destino para inválidos
+        json_dir (str): Diretoria de origem dos JSONs
+        invalid_dir (str): Diretoria de destino para inválidos
         allowed_languages (List[str]): Idiomas permitidos para validação
         exclusion_terms (List[str]): Termos proibidos para exclusão
     Returns:

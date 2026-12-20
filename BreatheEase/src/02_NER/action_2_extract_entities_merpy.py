@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -44,6 +48,8 @@ from utils.u0_system.utils_0_3_myconfiguration import MyConfiguration, ProjectPh
 # --------------------------------------  MERPY  -------------------------------------- #
 from utils.u2_ner.utils_2_0_merpy_ontologies import check_gawk_installed, merpy_download, merpy_inspect, merpy_copy_ontologies, merpy_test
 
+# ----------------------------------  BLACKLIST  -------------------------------------- #
+from utils.u2_ner.utils_2_1_blacklist import filter_text_with_blacklist   # <-- NOVO
 
 # ************************************************************************************* #
 # ***********************************   VARIABLES   *********************************** #
@@ -131,6 +137,8 @@ def process_articles(path_log: str, config: MyConfiguration) -> None:
     output_dir  =   config.dir_02_ner_entities_json_merpy
     #   Obter Configurações de ontologias
     lexicons    =   config.active_lexicons
+    #   Obter diretoria das blacklists
+    blacklist_dir = config.dir_02_ner_blacklist_entities   # <-- NOVO
 
     #   Listar arquivos JSON para processamento
     json_files  =   [f for f in os.listdir(input_dir) if f.endswith(".json")]
@@ -148,6 +156,9 @@ def process_articles(path_log: str, config: MyConfiguration) -> None:
         "lexicons": set(),
         "uris": set()
     })
+
+    #   dicionário para guardar entidades por artigo
+    article_entities = defaultdict(lambda: defaultdict(lambda: {"freq": 0, "lexicons": set(), "uris": set()}))
 
     #   Processar cada artigo com barra de progresso
     for file in tqdm(json_files, desc="Processando artigos"):
@@ -179,8 +190,8 @@ def process_articles(path_log: str, config: MyConfiguration) -> None:
             #   Processar cada seção (título, resumo, texto principal)
             for section, text in sections.items():
                 if text:
-                    #   Extrair entidades usando Merpy
-                    entities, details   =   extract_entities(path_log, text, lexicons)
+                    #   Extrair entidades usando Merpy, agora com blacklist
+                    entities, details   =   extract_entities(path_log, text, lexicons, blacklist_dir)  # <-- passamos blacklist_dir
 
                     #   Se nenhuma entidade encontrada, usar fallback
                     if not entities:
@@ -193,11 +204,20 @@ def process_articles(path_log: str, config: MyConfiguration) -> None:
                         entity_stats[ent]["num_articles"]   +=  1
                         entity_stats[ent]["articles"].append(paper_id)
 
+                        # Atualizar article_entities
+                        art_ent = article_entities[paper_id][ent]
+                        art_ent["freq"] += count
+                        # Adicionar léxicos e URIs a partir dos detalhes
                         for d in details:
                             if d["text"] == ent:
+                                # Atualiza estatísticas consolidadas
                                 entity_stats[ent]["lexicons"].add(d["lexicon"])
                                 if d["uri"]:
                                     entity_stats[ent]["uris"].add(d["uri"])
+                                # Atualiza dicionário por artigo
+                                art_ent["lexicons"].add(d["lexicon"])
+                                if d["uri"]:
+                                    art_ent["uris"].add(d["uri"])
                         
                     result["sections"][section].extend(details)
 
@@ -212,6 +232,9 @@ def process_articles(path_log: str, config: MyConfiguration) -> None:
     
     # Salvar estatísticas consolidadas
     save_entity_stats(path_log, config.path_02_ner_entities_csv_file_merpy, entity_stats)
+    # guardar o ficheiro de entidades por artigo
+    article_csv_path = os.path.join(config.dir_02_ner_entities_merpy, "entities_articles.csv")
+    save_article_entities_csv(path_log, article_csv_path, article_entities)
 
 """
     Objetivo:
@@ -250,20 +273,38 @@ def simple_text_search(text: str, terms: list[str]) -> tuple[dict, list]:
     
     return dict(found), details
 
+def get_ontology_prefix(uri: str) -> str:
+    """Extrai o prefixo da ontologia a partir de uma URI OBO."""
+    if not uri:
+        return "unknown"
+    # Exemplo: http://purl.obolibrary.org/obo/HP_0025153 -> HP
+    # http://purl.obolibrary.org/obo/UBERON_0000922 -> UBERON
+    parts = uri.split('/')
+    if 'obo' in parts[-2]:
+        # Formato .../obo/HP_0025153
+        identifier = parts[-1]
+    else:
+        # Outro formato, tenta o último segmento
+        identifier = parts[-1]
+    # Separa pelo underscore
+    prefix = identifier.split('_')[0]
+    return prefix.upper()
+
 # -----------------------------------   ENTIDADES   ----------------------------------- #
 """
     Objetivo:
-        Extrai entidades de um texto usando léxicos do Merpy.
+        Extrai entidades de um texto usando léxicos do Merpy, aplicando filtragem de blacklist.
     Args:
         path_log (str): Caminho para o arquivo de log
         text (str): Texto para extração de entidades
         lexicons (list[str]): Lista de léxicos a serem utilizados
+        blacklist_dir (str): Diretoria onde estão as blacklists
     Returns:
         tuple[dict, list]:
             - Dicionário de entidades e suas frequências
             - Lista de detalhes das entidades encontradas
 """
-def extract_entities(path_log: str, text: str, lexicons: list[str]) -> tuple[dict, list]:
+def extract_entities(path_log: str, text: str, lexicons: list[str], blacklist_dir: str) -> tuple[dict, list]:
     entities    =   {}
     details     =   []
 
@@ -273,9 +314,14 @@ def extract_entities(path_log: str, text: str, lexicons: list[str]) -> tuple[dic
     
     #   Processar cada léxico
     for lexicon in lexicons:
-        try:      
+        try:
+            #   Aplicar filtragem com blacklist específica do léxico
+            filtered_text = filter_text_with_blacklist(text, lexicon, blacklist_dir)
+            if not filtered_text:
+                continue
+
             #   Obter entidades usando Merpy
-            ents    =   merpy.get_entities(text, lexicon)
+            ents    =   merpy.get_entities(filtered_text, lexicon)
             if not ents:
                 continue
             
@@ -302,7 +348,8 @@ def extract_entities(path_log: str, text: str, lexicons: list[str]) -> tuple[dic
                     "start": start,
                     "end": end,
                     "uri": uri,
-                    "lexicon": lexicon
+                    # "lexicon": lexicon
+                    "lexicon": get_ontology_prefix(uri)
                 })
                 
                 #   Atualizar contagem
@@ -406,6 +453,43 @@ def save_per_lexicon_csvs(path_log: str, base_csv_path: str, stats: defaultdict)
         message =   f"Salvo: {filepath}"
         log_and_print(path_log, message, "info")
 
+# -----------------------------------   NOVO CSV   ----------------------------------- #
+"""
+    Objetivo:
+        Guarda um ficheiro CSV com a estrutura:
+        Entity, Lexicon, Article, Frequency, URIs
+    Args:
+        path_log (str): Caminho para o arquivo de log
+        output_csv (str): Caminho do arquivo CSV de saída
+        article_entities (dict): Dicionário com entidades por artigo
+"""
+def save_article_entities_csv(path_log: str, output_csv: str, article_entities: dict) -> None:
+    """
+    Guarda um ficheiro CSV com a estrutura:
+    Entity, Lexicon, Article, Frequency, URIs
+    """
+    try:
+        with open(output_csv, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(["Entity", "Lexicon", "Article", "Frequency", "URIs"])
+            for article_id, entities in article_entities.items():
+                for entity_name, data in entities.items():
+                    # data é um dict com 'freq', 'lexicons' (set), 'uris' (set)
+                    lexicons_str = ", ".join(sorted(data["lexicons"]))
+                    uris_str = ", ".join(sorted(data["uris"]))
+                    writer.writerow([
+                        entity_name,
+                        lexicons_str,
+                        article_id,
+                        data["freq"],
+                        uris_str
+                    ])
+        message = f"Ficheiro de entidades por artigo salvo em: {output_csv}"
+        log_and_print(path_log, message, "success")
+    except Exception as e:
+        message = f"Erro ao salvar ficheiro de entidades por artigo: {e}"
+        log_and_print(path_log, message, "error")
+
 
 # ************************************************************************************* #
 # ***********************************   MAIN        *********************************** #
@@ -456,4 +540,3 @@ def main() -> None:
 # ************************************************************************************* #
 if __name__ == "__main__":
     main()
-

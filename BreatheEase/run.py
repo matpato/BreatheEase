@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -233,7 +237,7 @@ def start_mysql_container(config: MyConfiguration) -> bool:
         Constrói uma imagem Docker a partir de um Dockerfile.
     Args:
         image_name (str): Nome da imagem a ser construída.
-        dockerfile_dir (str): Diretório contendo o Dockerfile.
+        dockerfile_dir (str): Diretoria contendo o Dockerfile.
     Returns:
         bool: True se a imagem foi construída com sucesso, False caso contrário.
 """
@@ -369,7 +373,7 @@ def run_container_command(image_name: str, command: List[str], phase_type: int, 
             #   Adicionar permissão para Windows:
             "-e", "PYTHONFAULTHANDLER=1",
             "-e", "PYTHONUNBUFFERED=1",
-            # Definir diretório de trabalho
+            # Definir diretoria de trabalho
             "-w", "/app"  
         ]
 
@@ -398,7 +402,9 @@ def run_container_command(image_name: str, command: List[str], phase_type: int, 
             docker_cmd.extend([
                 "--memory=16g",
                 "--cpus=8",
-                "--oom-kill-disable"
+                "--oom-kill-disable",
+                "--dns", "8.8.8.8",   # ← ADICIONAR AQUI
+                "--dns", "8.8.4.4"    # ← ADICIONAR AQUI
             ])
         elif phase_type == 2:  # contentbased
             docker_cmd.extend([
@@ -422,6 +428,16 @@ def run_container_command(image_name: str, command: List[str], phase_type: int, 
         try:
             subprocess.run(docker_cmd, check=True)
             print_line_success(f"Container {container_name} criado e iniciado.")
+
+            # Para fases pós-KB (tipo 1), conectar também à rede bridge padrão
+            # para que o container tenha acesso à Internet (necessário para serviços como ChEBI)
+            if phase_type == 1:
+                subprocess.run(
+                    ["docker", "network", "connect", "bridge", container_name],
+                    check=True
+                )
+                print_line_info(f"Container {container_name} conectado à rede bridge para acesso externo.")
+
             # Esperar o container iniciar completamente
             time.sleep(3)
         except subprocess.CalledProcessError as e:
@@ -517,7 +533,7 @@ def show_menu(cfg: MyConfiguration) -> str:
             description =   phase.description
         print(f"{phase_id}. Fase {phase.name} - {description}")
 
-    # print(f"{len(cfg.phases)}. Executar Todas as Fases")
+    print(f"{len(cfg.phases)}. Executar Todas as Fases")
     print(f"{len(cfg.phases)+1}. Imprimir Arquitetura do projeto")
     print(f"{len(cfg.phases)+2}. Limpar Ambiente Docker")
     print(f"{len(cfg.phases)+3}. Sair")
@@ -651,9 +667,9 @@ def main():
                 run_phase(phase_id, cfg)
                 # break
             
-            # elif choice == str(total_phases):
-            #     print_action("Executando Todas as Fases")
-            #     run_all_phases(cfg)
+            elif choice == str(total_phases):
+                print_action("Executando Todas as Fases")
+                run_all_phases(cfg)
 
             elif choice == str(phase_structure):
                 print_project_structure(False)

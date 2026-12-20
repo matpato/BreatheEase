@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -34,7 +38,6 @@ from utils.u0_system.utils_0_3_myconfiguration import MyConfiguration, ProjectPh
 from utils.u0_system.utils_0_1_prints import log_and_print, log_close
 
 from utils.u5_contentbased.utils_5_0_helpers import PerformanceMonitor, setup_logging, RecommendationCache, save_recommendations, save_metrics
-#, , , , 
 from utils.u5_contentbased.utils_5_1_loader import DataLoader
 from utils.u5_contentbased.utils_5_2_text_processor import TextProcessor
 from utils.u5_contentbased.utils_5_3_content_based import ContentBasedRecommender
@@ -46,7 +49,6 @@ from utils.u5_contentbased.utils_5_4_evaluator import RecommenderEvaluator
         Garante que apenas uma instância do script é executada por vez
 """
 def check_single_instance():
-
     lock_file = '/tmp/recommender.lock'
     
     try:
@@ -56,50 +58,6 @@ def check_single_instance():
     except (IOError, BlockingIOError):
         print("Outra instância do sistema já está em execução. Saindo.")
         sys.exit(1)
-
-"""
-    Objetivo:
-        Calcula a diversidade entre as recomendações de um artigo específico
-"""
-def calculate_diversity(recommendations, df, path_log=None):
-    if len(recommendations) <= 1:
-        return 0
-    
-    try:
-        #   Extrair textos das recomendações
-        rec_texts   =   []
-
-        for rec in recommendations:
-            #   Encontrar o artigo completo no DataFrame
-            matching_articles   =   df[df['Título'] == rec['Título']]
-            if not matching_articles.empty:
-                rec_texts.append(matching_articles.iloc[0]['texto_combinado'])
-        
-        if len(rec_texts) <= 1:
-            return 0
-            
-        #   Calcular similaridade entre os textos recomendados
-        vectorizer          =   TfidfVectorizer(max_features=1000)
-        tfidf_matrix        =   vectorizer.fit_transform(rec_texts)
-        similarity_matrix   =   cosine_similarity(tfidf_matrix)
-        
-        #   A diversidade é 1 - similaridade média (excluindo diagonal)
-        np.fill_diagonal(similarity_matrix, 0)
-        non_zero_elements   =   similarity_matrix[similarity_matrix > 0]
-        
-        if len(non_zero_elements) > 0:
-            mean_similarity =   np.mean(non_zero_elements)
-            return 1 - mean_similarity
-        else:
-            return 1  # Máxima diversidade se não houver similaridade
-            
-    except Exception as e:
-        message =   f"Erro ao calcular diversidade: {str(e)}"
-        if path_log is None:
-            logging.debug(message)
-        else:
-            log_and_print(path_log, message, "error")        
-        return 0
 
 """
     Objetivo:
@@ -119,11 +77,9 @@ def print_wrapped(text, width=80, indent=0, path_log=None):
     else:
         log_and_print(path_log, wrapped_text, "normal")
 
-
 """
     Obejetivo:
         Gera recomendações combinadas para múltiplos artigos alvo
-
 """
 def generate_combined_recommendations(recommender, df, target_articles, top_k):
     #   Encontrar informações completas dos artigos alvo
@@ -202,37 +158,27 @@ def get_target_articles(config, df, logger):
     target_articles =   config.target_articles
     
     if target_source == 'config':
-        #   Modo config: usar artigos do config.ini
-        # target_articles_str =   config.target_articles
-        # target_articles = [article.strip() for article in target_articles_str.split(',')]
-        
         message =   f"Usando artigos alvo do config.ini: {target_articles}"
         log_and_print(path_log, message, "info")
-        # logger.info(message)
         
     elif target_source == 'random':
-        # Modo aleatório: selecionar artigos aleatórios do dataset
         random_count        =   config.random_target_count
         available_titles    =   df['Título'].dropna().unique().tolist()
         
         if len(available_titles) < random_count:
             random_count    =   len(available_titles)
             message =   f"Apenas {random_count} artigos disponíveis para seleção aleatória"
-            # logger.warning(message)
             log_and_print(path_log, message, "warning")
         
         target_articles =   random.sample(available_titles, random_count)
         message =   f"Selecionados {random_count} artigos aleatórios: {target_articles}"
-        # logger.info(message)
         log_and_print(path_log, message, "info")
         
     elif target_source == 'input':
-        #   Modo interativo: pedir artigos ao utilizador
         log_and_print(path_log, "MODO INTERATIVO - INSERÇÃO DE ARTIGOS ALVO", "info")
         log_and_print(path_log, "Por favor, insira os títulos dos artigos alvo (separados por vírgula):", "normal")
         
         try:
-            #   Verificar se estamos em um terminal interativo
             if not sys.stdin.isatty():
                 log_and_print(path_log, "Não é possível read do terminal", "error")
                 raise IOError("Não é possível read do terminal")
@@ -244,16 +190,13 @@ def get_target_articles(config, df, logger):
                 
             target_articles =   [article.strip() for article in user_input.split(',') if article.strip()]
             message =   f"Artigos inseridos pelo utilizador: {target_articles}"
-            # logger.info(message)
             log_and_print(path_log, message, "info")
         except (IOError, ValueError) as e:
             message =   f"Erro ao ler input do usuário: {e}. Usando artigos padrão do config.ini."
-            # logger.warning(message)
             log_and_print(path_log, message, "error")
             target_articles =   config.target_articles        
     else:
         message =   f"Modo de seleção '{target_source}' inválido. Usando modo 'config'."
-        # logger.warning(message)
         log_and_print(path_log, message, "warning")
         target_articles =   config.target_articles
 
@@ -305,6 +248,11 @@ def main():
         log_and_print(path_log, "Carregando Dados", "step")
         data_loader =   DataLoader(cfg)
         df          =   data_loader.load_data()
+        
+        #   Debug: mostrar informações sobre o dataset
+        log_and_print(path_log, f"Dataset carregado: {len(df)} artigos", "info")
+        log_and_print(path_log, f"IDs únicos no dataset: {df['ID'].nunique()}", "info")
+        
         perf_monitor.record_time("data_loading")
         perf_monitor.record_memory(get_memory_usage())
 
@@ -315,11 +263,9 @@ def main():
             try:
                 df = text_processor.prepare_text_data_parallel(df)
                 message =   "Pré-processamento paralelo concluído com sucesso"
-                # logger.info(message)
                 log_and_print(path_log, message, "success")
             except Exception as e:
                 message =   f"Erro no processamento paralelo: {e}. Voltando para processamento sequencial."
-                # logger.error(message)^
                 log_and_print(path_log, message, "error")
                 df      =   text_processor.prepare_text_data(df)
         else:
@@ -328,19 +274,15 @@ def main():
         perf_monitor.record_memory(get_memory_usage())
 
         #   Iniciando modelo
-        # log_and_print(path_log, "Iniciando Modelo", "step")
         recommender =   ContentBasedRecommender(cfg)
         
         #   Treinar modelo
-        # logger.info("Treinando modelo...")
         log_and_print(path_log, "Treinando modelo", "step")
         recommender.train(df)
         perf_monitor.record_time("model_training")
         perf_monitor.record_memory(get_memory_usage())
 
         #   Obter artigos alvo com base na configuração
-
-        # target_articles = get_target_articles(cfg, df, logger)
         target_articles             =   get_target_articles(cfg, df, logger)
         top_k                       =   cfg.top_k
         combined_recommendations    =   cfg.combined_recommendations
@@ -389,14 +331,12 @@ def main():
 
             if cached_recommendations:
                 message =   f"Usando recomendações em cache para: {target_article}"
-                # logger.info(message)
                 log_and_print(path_log, message, "normal")
                 recommendations =   cached_recommendations
                 perf_monitor.cache_hit()
             else:
                 #   Gerar recomendações
                 message =   f"Gerando recomendações para: {target_article}"
-                # logger.info(message)
                 log_and_print(path_log, message, "info")
                 recommendations =   recommender.recommend(target_article, top_k=top_k)
                 
@@ -425,8 +365,11 @@ def main():
             target_specific_metrics = {}
             if recommendations:
                 similarities = [rec.get('Similaridade', 0) for rec in recommendations]
-                target_specific_metrics['mean_similarity'] = np.mean(similarities)
-                target_specific_metrics['diversity'] = calculate_diversity(recommendations, df)
+                target_specific_metrics['mean_similarity'] = np.mean(similarities) if similarities else 0
+                target_specific_metrics['num_recommendations'] = len(recommendations)
+            else:
+                target_specific_metrics['mean_similarity'] = 0
+                target_specific_metrics['num_recommendations'] = 0
             
             #   Adicionar à lista de avaliações
             target_evaluations.append({
@@ -443,19 +386,27 @@ def main():
             log_and_print(path_log, f"Recomendações para:", "normal")
             print_wrapped(target_article_info['Titulo_Alvo'], indent=2)
             log_and_print(path_log, f"ID: {target_article_info['ID_Alvo']}", "normal")
+            log_and_print(path_log, f"Número de recomendações: {len(recommendations) if recommendations else 0}", "normal")
+            
             for i, rec in enumerate(recommendations, 1):
                 log_and_print(path_log, f"{i}.", "normal")
                 print_wrapped(rec['Título'], indent=3)
                 log_and_print(path_log, f"   Similaridade: {rec.get('Similaridade', 'N/A'):.4f}", "normal")
-                # log_and_print(path_log, "", "normal")
             
         #   Salvar todas as recomendações com carimbo temporal
         recommendations_file    =   save_recommendations(all_recommendations_data, cfg)
         perf_monitor.record_time("saving_recommendations")
         perf_monitor.record_memory(get_memory_usage())
 
+        #   Debug: mostrar estatísticas das recomendações
+        if all_recommendations_data:
+            df_recommendations = pd.DataFrame(all_recommendations_data)
+            unique_recommended = df_recommendations['ID_Recomendacao'].nunique()
+            log_and_print(path_log, f"Total de recomendações geradas: {len(all_recommendations_data)}", "info")
+            log_and_print(path_log, f"Itens únicos recomendados: {unique_recommended}", "info")
+            log_and_print(path_log, f"Total de itens no dataset: {len(df)}", "info")
+
         #   Avaliar modelo (métricas do sistema)
-        # logger.info("Avaliando modelo...")
         log_and_print(path_log, "Avaliando Modelo", "step")
         evaluator       =   RecommenderEvaluator(cfg)
         system_metrics  =   evaluator.evaluate(recommender, df)
@@ -482,6 +433,13 @@ def main():
             Testes Realizados: {system_metrics.get('total_tests', 0)}
             Testes Bem-sucedidos: {system_metrics.get('successful_tests', 0)}
             Diversidade: {system_metrics.get('diversity', 0):.4f}
+            Coverage: {system_metrics.get('coverage', 0):.4f} (Únicos: {system_metrics.get('unique_recommended_items', 0)}/{system_metrics.get('total_items_in_dataset', 0)})
+            Novelty: {system_metrics.get('novelty', 0):.4f}
+            Personalization: {system_metrics.get('personalization', 0):.4f}
+            Serendipity: {system_metrics.get('serendipity', 0):.4f}
+            Precision: {system_metrics.get('precision', 0):.4f}
+            Recall: {system_metrics.get('recall', 0):.4f}
+            F1-Score: {system_metrics.get('f1_score', 0):.4f}
         """
         log_and_print(path_log, report, "info")
 
@@ -495,13 +453,12 @@ def main():
             print_wrapped(target['Título'], indent=2)
             log_and_print(path_log, f"ID: {target['ID']}", "normal")
             log_and_print(path_log, f"Similaridade Média: {metrics.get('mean_similarity', 0):.4f}", "normal")
-            log_and_print(path_log, f"Diversidade: {metrics.get('diversity', 0):.4f}", "normal")
+            log_and_print(path_log, f"Número de recomendações: {metrics.get('num_recommendations', 0)}", "normal")
             log_and_print(path_log, "-" * 40, "normal")
 
         #   Gerar recomendações combinadas se configurado
         if combined_recommendations and len(target_articles) > 1:
             message =   "Gerando Recomendações para Artigos Combinados"
-            # logger.info(message)
             log_and_print(path_log, message, "step")
 
             combined_info, combined_recommendations = generate_combined_recommendations(
@@ -533,8 +490,8 @@ def main():
                 combined_metrics    =   {}
                 if combined_recommendations:
                     similarities    =   [rec.get('Similaridade', 0) for rec in combined_recommendations]
-                    combined_metrics['mean_similarity'] =   np.mean(similarities)
-                    combined_metrics['diversity']       =   calculate_diversity(combined_recommendations, df)
+                    combined_metrics['mean_similarity'] =   np.mean(similarities) if similarities else 0
+                    combined_metrics['num_recommendations'] = len(combined_recommendations)
                 
                 #   Preparar métricas combinadas
                 combined_metrics_info   =   {
@@ -559,19 +516,17 @@ def main():
                     log_and_print(path_log, f"{i}.", "normal")
                     print_wrapped(rec['Título'], indent=3)
                     log_and_print(path_log, f"   Similaridade: {rec.get('Similaridade', 'N/A'):.4f}", "normal")
-                    # log_and_print(path_log, "", "normal")
 
         #   Guardar relatório de desempenho com carimbo temporal
         perf_monitor.save_performance_report(cfg)
 
         #   Guardar metadados
         metadata = (
-            f"Run: python action_1_recommend_cbf.py\n"
+            f"Run: python action_1_recommend_contentbased.py\n"
             f"Date: {datetime.now()}\n"
             f"Duration: {datetime.now() - start}\n"
         )
         message =   "Processo concluído com sucesso!"
-        # logger.info(message)
         log_and_print(path_log, message, "success")
 
         #   Guardar Metadados
@@ -579,7 +534,6 @@ def main():
 
     except Exception as e:
         message =   f"Erro no processo: {str(e)}"
-        # logger.error(message)
         log_and_print(path_log, message, "error")
 
         #   Salvar relatório de desempenho mesmo em caso de erro
@@ -594,14 +548,6 @@ def main():
                 os.remove('/tmp/recommender.lock')
             except:
                 pass
-
     
-
-
-
-
-
-
-
 if __name__ == "__main__":
     main()

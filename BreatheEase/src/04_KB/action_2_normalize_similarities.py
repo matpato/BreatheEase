@@ -1,3 +1,19 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 import pandas as pd
 import time
 from datetime import datetime
@@ -56,7 +72,7 @@ def normalize(df,sim):
     scaler  =   preprocessing.MinMaxScaler()
     norm_arr2   =   scaler.fit_transform(pd.DataFrame(tab))
 
-    #   (Modified) Tanh Estimator
+    #   Tanh Estimator
     #   Os estimadores de Tanh são considerados uma técnica de normalização mais eficiente e robusta.
     #   Não é sensível a outliers e também converge mais rapidamente do que a normalização do Z-score. 
     #   Produz valores entre -1 e 1 (Xi∈[−1,1]).
@@ -106,8 +122,8 @@ def main():
         if cfg.use_dishin:
             sim_name.extend(["sim_rel", "sim_jac", "sim_islch"])
 
-        # if onto.startswith('chebi'):
-        #     sim_name.extend(["sim_tanimoto", "sim_morgan"])
+        if onto.startswith('chebi'):
+            sim_name.extend(["sim_tanimoto", "sim_morgan"])
 
         count   =   0
         for s in sim_name: 
@@ -123,11 +139,13 @@ def main():
     log_and_print(path_log, 'Normalização terminada com SUCESSO!', "success")
 
     #   Guardar meta-informação: data, hora, base de dados, conjunto de dados e etiqueta da ontologia no ficheiro txt
-    metadata = f'Run: python3 action_2_normalize_similarities.py \n \
+    n_entities  =   df.shape[0] if 'df' in dir() and not df.empty else 0
+    t_norm      =   table_norm if 'table_norm' in dir() else 'N/A'
+    metadata    =   f'Run: python3 action_2_normalize_similarities.py \n \
                 Date: {datetime.now()} \n \
                 Duration: {datetime.now() - start} \n\
-                Ontologies: {active_lexicons}\t No. entities: {df.shape[0]}\n\
-                Results: { table_norm }\n\
+                Ontologies: {active_lexicons}\t No. entities: {n_entities}\n\
+                Results: { t_norm }\n\
                 '
     save_metadata(cfg.path_04_kb_info, metadata)
     log_close(path_log, metadata)

@@ -1,3 +1,19 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 # from tracemalloc import stop
 # import ssmpy
 # import datatable as dt
@@ -101,12 +117,12 @@ def main():
             # cols_name   =   ["comp_1", "comp_2", "sim_resnik", "sim_lin", "sim_jc", "sim_rel",\
             #                    "sim_jac", "sim_islch"]
 
-            cols_name   =   ["comp_1", "comp_2", "sim_resnik", "sim_lin", "sim_jc", "sim_rel"]
+            cols_name   =   ["comp_1", "comp_2", "sim_resnik", "sim_lin", "sim_jc"]
             if cfg.use_dishin:
-                cols_name.extend(["sim_jac", "sim_islch"])
+                cols_name.extend(["sim_rel", "sim_jac", "sim_islch"])
 
-            # if onto.startswith('chebi'):
-            #     cols_name.extend(["sim_tanimoto", "sim_morgan"])
+            if onto.startswith('chebi'):
+                cols_name.extend(["sim_tanimoto", "sim_morgan"])
 
             for s in cols_name[2:]:
                 count += 1

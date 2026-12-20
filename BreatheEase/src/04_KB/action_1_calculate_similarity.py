@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -22,7 +26,10 @@ import ssmpy
 import os
 import inspect
 
-from DiShIn.ssmpy import light_similarity
+try:
+    from DiShIn.ssmpy import light_similarity as dishin_light_similarity
+except ImportError:
+    dishin_light_similarity = None
 
 # ------------------------------------  IMPRESSÃO  ------------------------------------ #
 from utils.u0_system.utils_0_1_prints import log_and_print, log_only, log_close
@@ -102,7 +109,7 @@ def main():
     active_lexicons =   cfg.active_lexicons
 
     #   Verificando ssmpy
-    check_ssmpy_methods(path_log)
+    # check_ssmpy_methods(path_log)
 
     #   update de ontologias
     update_onto(cfg, active_lexicons)
@@ -164,6 +171,15 @@ def main():
         log_only(path_log, f"{list_of_entities}", "info")
 
         count_onto+=1
+        #   Inicializar ancestor - Verificar criação do objeto
+        try:
+            ancestor = GetAncestors("http://purl.obolibrary.org/obo/")
+            message_success =   f"GetAncestors inicializado para ontologia {onto}"
+            log_and_print(path_log, message_success, "success")
+        except Exception as e:
+            message_error   =   f"Falha ao criar GetAncestors: {str(e)}"
+            log_and_print(path_log, message_error, "error")
+            continue
 
         for item in list_of_entities:            
             count+=1
@@ -173,14 +189,14 @@ def main():
             log_and_print(path_log, message, "info")
 
             #   Inicializar ancestor - Verificar criação do objeto
-            try:
-                ancestor = GetAncestors("http://purl.obolibrary.org/obo/")
-                message_success =   f"Objeto GetAncestors criado para {item}"
-                log_and_print(path_log, message_success, "success")
-            except Exception as e:
-                message_error   =   f"Falha ao criar GetAncestors: {str(e)}"
-                log_and_print(path_log, message_error, "error")
-                continue
+            # try:
+            #     ancestor = GetAncestors("http://purl.obolibrary.org/obo/")
+            #     message_success =   f"Objeto GetAncestors criado para {item}"
+            #     log_and_print(path_log, message_success, "success")
+            # except Exception as e:
+            #     message_error   =   f"Falha ao criar GetAncestors: {str(e)}"
+            #     log_and_print(path_log, message_error, "error")
+            #     continue
 
             #   Obter ID primário (apenas para ChEBI)
             original_item   =   item
@@ -188,12 +204,12 @@ def main():
                 try:
                     id  =   ancestor.get_primary_id(_graph, item)
                     if id is not None:
-                        item = id.split('/')[-1]
-                        message_2   =   f"ID primário obtido: {item} (original: {original_item})"
+                        item        =   id.split('/')[-1]
+                        message_2   =   f"Entidade obsoleta {original_item} -> ID actual: {item}"
                         log_and_print(path_log, message_2, "success")
                     else:
-                        message_2   =   f"ID primário não encontrado para {original_item}"
-                        log_and_print(path_log, message_2, "error")
+                        message_2   =   f"Entidade {original_item} nao e obsoleta, mantendo ID original"
+                        log_and_print(path_log, message_2, "info")
                 except Exception as e:
                     message_2   =   f"Erro ao obter ID primário: {str(e)}"
                     log_and_print(path_log, message_2, "error")
@@ -228,87 +244,80 @@ def main():
                         id  =   ancestor.get_primary_id(_graph, a)
                         if id is not None:
                             new_id  =   id.split('/')[-1]
-                            # new_ancestor_ids.append(id.split('/')[-1])
-                            new_ancestor_ids.append(new_id)
-                            message_success =   f"ID primário para ancestral {a}: {new_id}"
-                            log_and_print(path_log, message_success, "success")
-
-                        else:
-                            message_error   =   f"ID primário não encontrado para ancestral {a}"
-                            log_and_print(path_log, message_error, "info")
-                            
+                            if new_id not in ancestor_ids and new_id not in new_ancestor_ids:
+                                new_ancestor_ids.append(new_id)
+                                log_and_print(path_log, f"Ancestral obsoleto {a} -> {new_id}", "success")
+                        # None e normal para entidades nao-obsoletas, nao registar como erro
                     except Exception as e:
-                        message_error   =   f"Erro ao processar ancestral {a}: {str(e)}"
-                        log_and_print(path_log, message_error, "error")
+                        log_and_print(path_log, f"Erro ao processar ancestral {a}: {str(e)}", "error")
                 ancestor_ids.extend(new_ancestor_ids)
+                ancestor_ids = list(dict.fromkeys(ancestor_ids))  # deduplicar mantendo ordem
             
             #   Remover duplicados após extensão
             #ancestor_ids = list(set(ancestor_ids))
             #ancestor_ids = list(set(ancestor_ids + new_ancestor_ids))
+            ancestor_ids = list(dict.fromkeys(ancestor_ids))
             message =   f"Total de ancestrais únicos: {len(ancestor_ids)}"
             log_and_print(path_log, message, "info")
 
             #   Juntar todas as entidades com os seus antepassados e depois selecionar apenas os 15% com maior semelhança semântica
             conn    =   ssmpy.create_connection(get_db_path(cfg, onto))
 
-            ## SSMY            
-            results     =   ssmpy.light_similarity(conn, [item], ancestor_ids, 'all', 20)
-            results1    =   [item for items in results for item in items]
-            
-            if cfg.use_dishin:
-                ## DiShIn
-                # results = new_light_similarity(conn, [item], ancestor_ids, 'all', 20)
-                results     =   light_similarity(conn, [item], ancestor_ids, 'all', 20)
-                results2    =   [item for items in results for item in items]
+            ## SSMPY — resnik, lin, jc (e rel, jac se disponivel)
+            results_ssmpy   =   ssmpy.light_similarity(conn, [item], ancestor_ids, 'all', 20)
+            results1        =   [r for result in results_ssmpy for r in result]
+
+            if cfg.use_dishin and dishin_light_similarity is not None:
+                ## DiShIn — rel, jac, islch
+                results_dishin  =   dishin_light_similarity(conn, [item], ancestor_ids, 'all', 20)
+                results2        =   [r for result in results_dishin for r in result]
 
                 log_only(path_log, f"Calculo semântico para item: {item}", "info")
-                log_only(path_log, f"Método ssmpy retornou {len(results1)} resultados", "info")
-                log_only(path_log, f"Método nDiShIn retornou {len(results2)} resultados", "info")
+                log_only(path_log, f"ssmpy: {len(results1)} resultados, DiShIn: {len(results2)} resultados", "info")
 
                 # Criar DataFrames e fazer merge
                 sim_df1 =   pd.DataFrame(results1, columns=cols_name[:5])
-                sim_df2 =   pd.DataFrame(results2, columns=cols_name[:2]+cols_name[5:8] )
-                sim_df  =   sim_df1.merge(sim_df2,on=['comp_1','comp_2'])
-            
+                sim_df2 =   pd.DataFrame(results2, columns=cols_name[:2] + cols_name[5:8])
+                sim_df  =   sim_df1.merge(sim_df2, on=['comp_1', 'comp_2'])
+
             else:
                 log_only(path_log, f"Calculo semântico para item: {item}", "info")
-                log_only(path_log, f"Método ssmpy retornou {len(results1)} resultados", "info")
-                
+                log_only(path_log, f"ssmpy: {len(results1)} resultados", "info")
                 # Criar DataFrame apenas com colunas do SSMPY
-                sim_df = pd.DataFrame(results1, columns=cols_name)
+                sim_df  =   pd.DataFrame(results1, columns=cols_name)
 
 
             #   Salvar resultados completos para análise
             dir_temp    =   cfg.dir_04_kb_dataset_temp
             os.makedirs(dir_temp, exist_ok=True)
 
-            if cfg.use_dishin:
-                file_name   =   f"{onto}_sim_compare_temp_1_sim_df1.csv"
-                file_path   =   os.path.join(dir_temp, file_name)
-                save_csv_temp(sim_df1, file_path)
-                file_name   =   f"{onto}_sim_compare_temp_2_sim_df2.csv"
-                file_path   =   os.path.join(dir_temp, file_name)
-                save_csv_temp(sim_df2, file_path)
-            file_name   =   f"{onto}_sim_compare_temp_3_sim_df_merge.csv"
-            file_path   =   os.path.join(dir_temp, file_name)
-            save_csv_temp(sim_df, file_path)
+            # if cfg.use_dishin:
+            #     file_name   =   f"{onto}_sim_compare_temp_1_sim_df1.csv"
+            #     file_path   =   os.path.join(dir_temp, file_name)
+            #     save_csv_temp(sim_df1, file_path)
+            #     file_name   =   f"{onto}_sim_compare_temp_2_sim_df2.csv"
+            #     file_path   =   os.path.join(dir_temp, file_name)
+            #     save_csv_temp(sim_df2, file_path)
+            # file_name   =   f"{onto}_sim_compare_temp_3_sim_df_merge.csv"
+            # file_path   =   os.path.join(dir_temp, file_name)
+            # save_csv_temp(sim_df, file_path)
             
             #   Remover linhas em que as entidades são iguais (evitar sim = 1)
             sim_df = sim_df[sim_df['comp_1'] != sim_df['comp_2']]
             sim_df = sim_df.loc[~(sim_df[cols_name[2:]]==0).all(axis=1),:]
             
-            file_name   =   f"{onto}_sim_compare_temp_4_sim_df_remove.csv"
-            file_path   =   os.path.join(dir_temp, file_name)
-            save_csv_temp(sim_df, file_path)
+            # file_name   =   f"{onto}_sim_compare_temp_4_sim_df_remove.csv"
+            # file_path   =   os.path.join(dir_temp, file_name)
+            # save_csv_temp(sim_df, file_path)
 
-            file_name   =   f"{onto}_sim_compare_temp_5_df.csv"
-            file_path   =   os.path.join(dir_temp, file_name)
-            save_csv_temp(sim_df, file_path)
+            # file_name   =   f"{onto}_sim_compare_temp_5_df.csv"
+            # file_path   =   os.path.join(dir_temp, file_name)
+            # save_csv_temp(sim_df, file_path)
 
             df  =   pd.concat([df, sim_df],ignore_index=True)
-            file_name   =   f"{onto}_sim_compare_temp_6_df_concat.csv"
-            file_path   =   os.path.join(dir_temp, file_name)
-            save_csv_temp(sim_df, file_path)
+            # file_name   =   f"{onto}_sim_compare_temp_6_df_concat.csv"
+            # file_path   =   os.path.join(dir_temp, file_name)
+            # save_csv_temp(sim_df, file_path)
 
             #check if the table end
             ##  ---------- SAVE ALL IN DB FOR EACH 500 ROWS ---------- ##
