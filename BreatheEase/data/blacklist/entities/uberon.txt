@@ -1,0 +1,17 @@
+thyroid
+lip
+leg
+head
+neck
+body
+arm
+foot
+hand
+skin
+bone
+muscle
+heart
+adults
+male
+female
+back

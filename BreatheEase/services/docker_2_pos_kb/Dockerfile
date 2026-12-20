@@ -1,3 +1,19 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 FROM python:3.9-slim
 
 # Instalar dependências do sistema
@@ -9,9 +25,14 @@ RUN apt-get update && apt-get install -y \
     libxext6 \
     wget \
     git \
+    curl \
+    # para nslookup, dig
+    dnsutils \
+    # para ping
+    iputils-ping \
     && rm -rf /var/lib/apt/lists/*
  
-# Definir diretório de trabalho e variáveis de ambiente
+# Definir diretoria de trabalho e variáveis de ambiente
 WORKDIR /app
 # ENV PYTHONPATH=/app
 # ENV PYTHONPATH=/app:/app/DiShIn
@@ -65,18 +86,24 @@ RUN git clone https://github.com/lasigeBioTM/DiShIn.git && \
 # Instalar DiShIn sem dependências
 RUN pip install --no-deps ./DiShIn
 
-# IMPORTANTE: Verificar instalação e adicionar ao PYTHONPATH
-RUN python -c "import ssmpy; print('✓ ssmpy instalado em:', ssmpy.__file__)" && \
-    python -c "import DiShIn; print('✓ DiShIn instalado em:', DiShIn.__file__)" && \
-    python -c "from DiShIn.ssmpy import light_similarity; print('✓ DiShIn.ssmpy importação OK')"
+# Verifica instalação e adiciona ao PYTHONPATH
+# RUN python -c "import ssmpy; print('✓ ssmpy instalado em:', ssmpy.__file__)" && \
+#     python -c "import DiShIn; print('✓ DiShIn instalado em:', DiShIn.__file__)" && \
+#     python -c "from DiShIn.ssmpy import light_similarity; print('✓ DiShIn.ssmpy importação OK')"
+RUN python -c "import ssmpy; print('ssmpy OK:', ssmpy.__file__)" && \
+    python -c "from DiShIn.ssmpy import light_similarity; print('DiShIn.ssmpy OK')" && \
+    python -c "from rdkit import Chem, DataStructs; from rdkit.Chem import rdMolDescriptors; print('rdkit OK')" && \
+    python -c "from bioservices import ChEBI; print('bioservices/ChEBI OK')"
 
-# mesma correção para ssmpy dentro do DiShIn
+
+
+# ssmpy dentro do DiShIn
 # RUN sed -i 's/g\.load(/g.parse(/' /usr/local/lib/python3.9/site-packages/DiShIn/ssmpy/semanticbase.py
 
 # Instalar SQLAlchemy separadamente (caso necessário)
 # RUN pip install --no-cache-dir SQLAlchemy==2.0.29
 
-# Criar diretório para dados
+# Criar diretoria para dados
 RUN mkdir -p /app/data && chmod 777 /app/data
 
 # Copiar estrutura do projeto
@@ -86,9 +113,6 @@ COPY ./services/ ./services/
 
 # Atualizar PATH para incluir binários locais
 # ENV PATH="/root/.local/bin:${PATH}"
-
-# Copiar estrutura do projeto (gerenciado pelo run.py via volumes)
-# COPY será feito via volumes pelo run_container_command
 
 # Definir pontos de montagem para dados persistentes
 VOLUME ["/app/data", "/app/config"]

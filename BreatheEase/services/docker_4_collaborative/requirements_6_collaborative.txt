@@ -1,8 +1,25 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 # Core data processing
 pandas==1.5.3
 numpy==1.23.5
 scikit-learn==1.2.2
 scipy==1.10.1
+threadpoolctl>=3.1.0
 
 # Deep Learning
 tensorflow==2.12.0
@@ -19,19 +36,13 @@ seaborn==0.12.2
 # File handling
 h5py==3.8.0
 
-
-
-# Additional dependencies for collaborative filtering
-# implicit==0.7.0
+# Opcionais
 # lightfm==1.17
-# scikit-surprise==1.1.3 
+# scikit-surprise==1.1.3
 
 # Performance optimization
 # joblib==1.2.0
 # psutil==5.9.4
-
-
-
 # tables==3.8.0
 
 # Compatibility

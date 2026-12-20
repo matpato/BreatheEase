@@ -1,18 +1,18 @@
-#numpy==1.24.3
-#configparser==5.3.0
-#pandas==2.0.3
-#scipy==1.10.1
-#spacy==3.7.2
-#scikit-learn==1.3.2
-#lenskit==0.15.0
-#cffi==1.16.0
-#unidecode==1.3.7
-#rdflib==7.0.0
-#requests==2.31.0
-#metapub==0.5.5
-#biopython==1.81
-#xx_ent_wiki_sm @ https://github.com/explosion/spacy-models/releases/download/xx_ent_wiki_sm-3.7.0/xx_ent_wiki_sm-3.7.0.tar.gz
-
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
 
 numpy==1.26.4
 pandas==2.2.1
@@ -25,3 +25,5 @@ rdflib==7.0.0
 requests==2.31.0
 mysql-connector-python==8.3.0
 sqlalchemy==2.0.25
+
+matplotlib==3.8.4

@@ -1,6 +1,22 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 FROM python:3.9-slim
 
-# Definir diretório de trabalho e variáveis de ambiente
+# Definir diretoria de trabalho e variáveis de ambiente
 WORKDIR /app
 
 # Definir variáveis de ambiente para UTF-8
@@ -42,26 +58,31 @@ RUN pip install --no-cache-dir --upgrade pip && \
     # scipy==1.10.1 && \
     pip install --no-cache-dir -r requirements_6_collaborative.txt
 
-# 4. Instalar implicit com build otimizado
-RUN pip install --no-cache-dir --force-reinstall --no-binary implicit implicit==0.7.0
+# 4. Instalar implicit com build otimizado (compilado localmente, para a CPU do container).
+#    --no-deps: NÃO reinstala numpy/scipy (o --force-reinstall anterior também reinstalava as
+#    dependências e podia atualizá-las acima das versões fixadas, partindo TensorFlow 2.12 e pandas 1.5.3).
+#    As dependências do implicit (numpy, scipy, tqdm, threadpoolctl) já vêm do requirements.
+RUN pip install --no-cache-dir --no-deps --no-binary implicit implicit==0.7.0
 
-# # 5. Verificar instalações críticas
-# RUN python -c "import tensorflow as tf; print(f'TensorFlow {tf.__version__} instalado')" && \
-#     python -c "import implicit; print('Implicit instalado')" && \
-#     python -c "import lightfm; print('LightFM instalado')" && \
-#     python -c "import pandas as pd; print(f'Pandas {pd.__version__} instalado')"
+# 5. Verificar instalações críticas (falha o build se as versões fixadas foram alteradas)
+RUN python -c "import numpy, pandas, scipy, sklearn, tensorflow as tf, implicit; \
+assert numpy.__version__ == '1.23.5', numpy.__version__; \
+assert pandas.__version__ == '1.5.3', pandas.__version__; \
+print('numpy', numpy.__version__, '| pandas', pandas.__version__, '| scipy', scipy.__version__, \
+'| sklearn', sklearn.__version__, '| TensorFlow', tf.__version__, '| implicit', implicit.__version__)" && \
+    pip check
 
 # 6. Copiar estrutura do projeto
 COPY ./src/ ./src/
 COPY ./utils/ ./utils/
 COPY ./services/ ./services/
 
-# 7. Criar diretórios necessários
+# 7. Criar diretorias necessários
 RUN mkdir -p /app/data && \
     mkdir -p /app/data/results/06_collaborative && \
     chmod -R 777 /app/data
 
-# 8. Criar usuário não-root
+# 8. Criar utilizador não-root
 RUN groupadd -r appuser && \
     useradd -r -m -g appuser appuser && \
     chown -R appuser:appuser /app
@@ -69,7 +90,7 @@ RUN groupadd -r appuser && \
 # 9. Definir variável HOME
 ENV HOME=/home/appuser
 
-# 10. Mudar para usuário não-root
+# 10. Mudar para utilizador não-root
 USER appuser
 
 # 11. Declarar volumes para dados persistentes

@@ -24,7 +24,11 @@ scikit-learn==1.4.2
 # XML e bioinformática
 lxml==5.2.1
 bioservices==1.10.0
+
 # bioservices==1.12.0
+
+# lxml==5.3.0
+# bioservices==1.16.0
 
 # Quimioinformática e fingerprints moleculares
 rdkit==2023.9.6

@@ -1,3 +1,19 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 # ==================== IMAGEM BASE ====================
 # FROM python:3.11-slim
 FROM python:3.11.9-slim as base
@@ -46,7 +62,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements_base_pre_kb.txt
 
 
-# 5. Criar um usuário não-root com diretório home
+# 5. Criar um usuário não-root com diretoria home
 RUN groupadd -r appuser && \
     useradd -r -m -g appuser appuser && \
     mkdir -p /home/appuser && \
@@ -67,7 +83,7 @@ COPY ./services/ ./services/
 ENV PYTHONPATH=/app \
     PATH="/root/.local/bin:${PATH}"
 
-# 6. Criar diretório para dados
+# 6. Criar diretoria para dados
 RUN mkdir -p /app/data && chmod 777 /app/data
 
 # 7. Declarar volume

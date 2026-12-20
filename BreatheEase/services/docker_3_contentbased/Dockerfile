@@ -1,7 +1,23 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 FROM python:3.9-slim
 # FROM python:3.9-slim as base
 
-# Definir diretório de trabalho e variáveis de ambiente
+# Definir diretoria de trabalho e variáveis de ambiente
 WORKDIR /app
 
 # Definir variáveis de ambiente para UTF-8
@@ -43,7 +59,7 @@ COPY ./src/ ./src/
 COPY ./utils/ ./utils/
 COPY ./services/ ./services/
 
-# 4. Criar um usuário não-root com diretório home
+# 4. Criar um utilizador não-root com diretoria home
 RUN groupadd -r appuser && \
     useradd -r -m -g appuser appuser && \
     mkdir -p /home/appuser && \
@@ -53,10 +69,10 @@ RUN groupadd -r appuser && \
 # 5. Definir variável HOME
 ENV HOME=/home/appuser
 
-# 6. Baixar recursos do NLTK
+# 6. recursos do NLTK
 RUN python -c "import nltk; nltk.download('stopwords'); nltk.download('punkt')"
 
-# 8. Criar diretórios para dados persistentes
+# 8. Criar diretorias para dados persistentes
 # RUN mkdir -p logs data cache
 
 # RUN mkdir -p /app/data /app/logs /app/cache && \
@@ -77,8 +93,5 @@ VOLUME ["/app/data"]
 # 10. Mudar para usuário não-root
 USER appuser
 
-# 11. Comando para manter o container ativo (em vez de executar main.py diretamente)
+# 11. Comando para manter o container ativo
 CMD ["sh", "-c", "echo 'Container CONTENTBASED pronto para execução de comandos' && tail -f /dev/null"]
-
-# Comando para executar a aplicação
-# CMD ["python", "src/06_CONTENTBASED/main.py"]
