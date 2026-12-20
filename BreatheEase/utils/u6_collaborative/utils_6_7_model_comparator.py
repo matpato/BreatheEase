@@ -1,379 +1,263 @@
-import pandas as pd
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 import numpy as np
-import configparser
-import pickle
+import pandas as pd
 import json
 import os
-from typing import Dict, List
-from datetime import datetime
-from sklearn.metrics.pairwise import cosine_similarity
+from typing import Dict, List, Optional
 
 from utils.u0_system.utils_0_3_myconfiguration import MyConfiguration, ProjectPhase
 from utils.u0_system.utils_0_1_prints import log_and_print
-
-from utils.u6_collaborative.utils_6_4_model_cdae import CDAEModel
 from utils.u6_collaborative.utils_6_6_evaluator import Evaluator
+from utils.u6_collaborative.utils_6_12_common import (
+    load_mappings, load_train_matrix, read_split, get_validation_path, get_cold_items_mask,
+    get_model_path, get_model_dir, build_item_embeddings, get_seed,
+    save_ensemble_weights, save_json
+)
+
+#   Métricas de exatidão usadas para ordenar os modelos
+ACCURACY_METRICS    =   ['precision@k', 'recall@k', 'ndcg@k', 'hit_ratio@k', 'map@k', 'mrr']
+#   Métricas "beyond accuracy" (reportadas, mas NÃO entram na escolha do melhor modelo)
+BEYOND_METRICS      =   ['coverage@k', 'diversity@k', 'novelty@k', 'serendipity@k', 'gini@k']
+BASELINES           =   ['MostPop', 'Random', 'ItemKNN']
+LEARNED_MODELS      =   ['BPR', 'WMF', 'CDAE']
+
 
 class ModelComparator:
     """
-        Inicializa o comparador de modelos
+        Compara BPR, WMF, CDAE, os baselines (MostPop, Random, ItemKNN) e o Ensemble com o MESMO
+        avaliador, a mesma matriz de treino e a mesma máscara de itens frios.
     """
     def __init__(self, config: MyConfiguration):
-        self.cfg = config
-        
-        self.model_dirs = {
-            'BPR': self.cfg.dir_06_collaborative_model_bpr,
-            'WMF': self.cfg.dir_06_collaborative_model_wmf, 
-            'CDAE': self.cfg.dir_06_collaborative_model_cdae
-        }
+        self.cfg        =   config
+        self.evaluator  =   Evaluator(config)
 
-        for model_dir in self.model_dirs.values():
-            os.makedirs(model_dir, exist_ok=True)
+        self.user_to_idx, self.item_to_idx  =   load_mappings(self.cfg)
+        self.n_users    =   len(self.user_to_idx)
+        self.n_items    =   len(self.item_to_idx)
 
-    """
-        Executa a comparação entre todos os modelos com correções
-    """
-    def run_comparison(self):
+        self.train_matrix   =   load_train_matrix(self.cfg, self.n_users, self.n_items)
+        self.cold_mask      =   get_cold_items_mask(self.train_matrix, getattr(self.cfg, 'min_item_interactions', 1))
+        self.embeddings     =   build_item_embeddings(self.train_matrix, seed=get_seed(self.cfg))
+
+        self.test_df    =   read_split(self.cfg.path_06_collaborative_test_csv_file)
+        self.val_df     =   read_split(get_validation_path(self.cfg))
+
+    # ------------------------------------------------------------------ carregamento
+    def _load_model(self, name: str):
+        path    =   get_model_path(self.cfg, name)
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Modelo {name} não encontrado: {path}")
+
+        if name == 'BPR':
+            from utils.u6_collaborative.utils_6_2_model_bpr import BPRModel
+            model   =   BPRModel(self.cfg)
+        elif name == 'WMF':
+            from utils.u6_collaborative.utils_6_3_model_wmf import WMFModel
+            model   =   WMFModel(self.cfg)
+        elif name == 'CDAE':
+            from utils.u6_collaborative.utils_6_4_model_cdae import CDAEModel
+            model   =   CDAEModel(self.cfg)
+        elif name == 'MostPop':
+            from utils.u6_collaborative.utils_6_5_item_popularity import MostPopModel
+            model   =   MostPopModel(self.cfg)
+        elif name == 'Random':
+            from utils.u6_collaborative.utils_6_13_baselines import RandomModel
+            model   =   RandomModel(self.cfg)
+        elif name == 'ItemKNN':
+            from utils.u6_collaborative.utils_6_13_baselines import ItemKNNModel
+            model   =   ItemKNNModel(self.cfg)
+        else:
+            raise ValueError(f"Modelo desconhecido: {name}")
+
+        model.n_users, model.n_items    =   self.n_users, self.n_items
+        model.load_model(path)
+        if name in ('CDAE', 'ItemKNN'):
+            model.set_train_matrix(self.train_matrix)
+        return model
+
+    # ------------------------------------------------------------------ avaliação
+    def _evaluate(self, name: str, model, df: pd.DataFrame, save_per_user: bool) -> Dict:
+        return self.evaluator.evaluate_model(
+            df, model=model, user_to_idx=self.user_to_idx, item_to_idx=self.item_to_idx,
+            train_matrix=self.train_matrix, model_type=name,
+            exclude_items_mask=self.cold_mask, diversity_embeddings=self.embeddings,
+            save_per_user=save_per_user
+        )
+
+    def _compute_ensemble_weights(self, models: Dict) -> Dict[str, float]:
+        """Pesos proporcionais à precisão@k na VALIDAÇÃO (sem usar o teste)."""
         path_log    =   self.cfg.path_log
-        message =   "Iniciando comparação corrigida de modelos..."
-        log_and_print(path_log, message, "normal")
-        
-        # Carregar dados comuns
-        message =   "A carregar dados comuns..."
-        log_and_print(path_log, message, "normal")
+        names       =   [n for n in LEARNED_MODELS if n in models]
+        if not names:
+            return {}
 
-        with open(self.cfg.path_06_collaborative_user_mapping, 'rb') as f:
-            user_to_idx = pickle.load(f)
-        with open(self.cfg.path_06_collaborative_item_mapping, 'rb') as f:
-            item_to_idx = pickle.load(f)
-        
-        n_users = len(user_to_idx)
-        n_items = len(item_to_idx)
+        if len(self.val_df) == 0:
+            log_and_print(path_log, "validation.csv vazio/inexistente: pesos do ensemble iguais", "warning")
+            weights =   {n: 1.0 for n in names}
+            meta    =   {'source': 'equal (sem validação)'}
+        else:
+            precisions  =   {}
+            for name in names:
+                res =   self._evaluate(name, models[name], self.val_df, save_per_user=False)
+                precisions[name]    =   max(float(res.get('precision@k', 0.0)), 1e-6)
+                log_and_print(path_log, f"Validação {name}: precision@k = {precisions[name]:.4f}", "info")
+            weights =   precisions
+            meta    =   {'source': 'validation', 'metric': 'precision@k', 'validation_precision': precisions}
 
-        message =   f"Dimensões: {n_users} utilizadores, {n_items} itens"
-        log_and_print(path_log, message, "info")
-        
-        test_df = pd.read_csv(self.cfg.path_06_collaborative_test_csv_file)
-        
-        # Carregar matriz de treino
-        train_df = pd.read_csv(self.cfg.path_06_collaborative_train_csv_file)
-        train_matrix = np.zeros((n_users, n_items))
-        for _, row in train_df.iterrows():
-            if row['user_idx'] < n_users and row['item_idx'] < n_items:
-                train_matrix[row['user_idx'], row['item_idx']] = row['rating']
-        
-        results = {}
-        
-        # Avaliar cada modelo
-        for model_name in ['BPR', 'WMF', 'CDAE']:
-            message =   f"=== Avaliando modelo {model_name} ==="
-            log_and_print(path_log, message, "normal")
-            
+        total   =   sum(weights.values())
+        weights =   {n: w / total for n, w in weights.items()}
+        meta['normalization']   =   getattr(self.cfg, 'score_normalization', 'minmax')
+        path    =   save_ensemble_weights(self.cfg, weights, meta)
+        log_and_print(path_log, f"Pesos do ensemble guardados em {path}: " +
+                      ", ".join(f"{n}={w:.3f}" for n, w in weights.items()), "success")
+        return weights
+
+    # ------------------------------------------------------------------ pipeline
+    def run_comparison(self) -> Dict:
+        path_log    =   self.cfg.path_log
+
+        if getattr(self.cfg, 'final_fit', False):
+            log_and_print(path_log, "final_fit ativo: comparação ignorada (as métricas não seriam válidas).", "warning")
+            return {}
+
+        if len(self.test_df) == 0:
+            log_and_print(path_log, "Conjunto de teste vazio", "error")
+            return {}
+
+        results     =   {}
+        loaded      =   {}
+
+        for name in LEARNED_MODELS + BASELINES:
             try:
-                # Carregar modelo
-                if model_name == 'BPR':
-                    model_path = self.cfg.path_06_collaborative_model_bpr
-                    if os.path.exists(model_path):
-                        model_data = np.load(model_path)
-                        user_factors = model_data['user_factors']
-                        item_factors = model_data['item_factors']
-                    else:
-                        message =   f"Modelo {model_name} não encontrado"
-                        log_and_print(path_log, message, "error")
-                        continue
-                        
-                elif model_name == 'WMF':
-                    model_path = self.cfg.path_06_collaborative_model_wmf
-                    if os.path.exists(model_path):
-                        model_data = np.load(model_path)
-                        user_factors = model_data['user_factors']
-                        item_factors = model_data['item_factors']
-                    else:
-                        message =   f"Modelo {model_name} não encontrado"
-                        log_and_print(path_log, message, "error")
-                        continue
-                        
-                elif model_name == 'CDAE':
-                    model_path = self.cfg.path_06_collaborative_model_cdae
-                    if os.path.exists(model_path):
-                        # Para CDAE, usar estratégia diferente
-                        
-                        model = CDAEModel(self.cfg)
-                        model.n_users = n_users
-                        model.n_items = n_items
-                        model.load_model(model_path)
-                        
-                        # Gerar scores para todos os utilizadores
-                        message =   "Gerando scores do CDAE para avaliação..."
-                        log_and_print(path_log, message, "normal")
-                        # Amostra para eficiência
-                        user_indices = np.arange(min(100, n_users))  
-                        try:
-                            all_scores = []
-                            batch_size = 50
-                            for start in range(0, len(user_indices), batch_size):
-                                end = min(start + batch_size, len(user_indices))
-                                batch_indices = user_indices[start:end]
-                                _, scores = model.predict_batch(batch_indices, top_k=n_items)
-                                all_scores.extend(scores)
-                            
-                            # Usar scores como factores mock
-                            user_factors = np.array(all_scores) if all_scores else np.random.random((n_users, 100))
-                            
-                            # Para item_factors, usar embeddings se disponível
-                            try:
-                                item_factors = model.get_item_embeddings()
-                                if item_factors.shape[0] != n_items:
-                                    item_factors = self._create_mock_item_factors(n_items, item_factors.shape[1])
-                            except:
-                                item_factors = self._create_mock_item_factors(n_items, 50)
-                                
-                        except Exception as e:
-                            message =   f"Erro ao gerar scores CDAE: {str(e)}"
-                            log_and_print(path_log, message, "error")
-                            
-                            # Fallback para factores mock
-                            user_factors = np.random.random((n_users, 50))
-                            item_factors = self._create_mock_item_factors(n_items, 50)
-                    else:
-                        message =   f"Modelo {model_name} não encontrado"
-                        log_and_print(path_log, message, "error")
-                        continue
-                
-                # Avaliar modelo
-                model_results = self._evaluate_model_robust(
-                    model_name, test_df, user_factors, item_factors,
-                    user_to_idx, item_to_idx, train_matrix, n_users, n_items
-                )
-                
-                results[model_name] = model_results
-                
-                message =   f"Resultados para {model_name}:"
-                log_and_print(path_log, message, "normal")
-                if isinstance(model_results, dict) and 'error' not in model_results:
-                    for metric, value in model_results.items():
-                        message =   f"  {metric}: {value:.4f}"
-                        log_and_print(path_log, message, "normal")
-                else:
-                    message =   f"  Falha: {model_results}"
-                    log_and_print(path_log, message, "error")
-                    
+                loaded[name]    =   self._load_model(name)
+                log_and_print(path_log, f"Avaliando {name}...", "normal")
+                results[name]   =   self._evaluate(name, loaded[name], self.test_df, save_per_user=True)
+                self._save_model_results(name, results[name])
             except Exception as e:
-                message =   f"Erro crítico ao avaliar modelo {model_name}: {str(e)}"
-                log_and_print(path_log, message, "error")
+                log_and_print(path_log, f"Erro ao avaliar {name}: {str(e)}", "error")
+                results[name]   =   {"error": str(e)}
 
-                results[model_name] = {"error": str(e)}
-        
-        # Guardar resultados da comparação
-        comparison_path = self.cfg.path_06_collaborative_models_comparison_json_file
-        with open(comparison_path, 'w') as f:
-            json.dump(results, f, indent=4)
-        
-        message =   f"Comparação concluída. Resultados guardados em {comparison_path}"
-        log_and_print(path_log, message, "success")
-        
-        # Gerar relatório resumido
-        self.generate_summary_report(results)
+        #   Ensemble
+        if getattr(self.cfg, 'enable_ensemble', True):
+            try:
+                weights =   self._compute_ensemble_weights(loaded)
+                from utils.u6_collaborative.utils_6_9_ensemble_recommender import EnsembleRecommender
+                ensemble    =   EnsembleRecommender(self.cfg)
+                if weights:
+                    ensemble.set_weights(weights)
+                log_and_print(path_log, "Avaliando Ensemble...", "normal")
+                results['Ensemble'] =   self._evaluate('Ensemble', ensemble, self.test_df, save_per_user=True)
+                self._save_model_results('Ensemble', results['Ensemble'])
+            except Exception as e:
+                log_and_print(path_log, f"Erro ao avaliar Ensemble: {str(e)}", "error")
+                results['Ensemble'] =   {"error": str(e)}
 
-    """
-        Cria factores de itens mock para modelos com dimensões incorrectas
-    """
-    def _create_mock_item_factors(self, n_items: int, n_factors: int) -> np.ndarray:
-        message =   f"Criando factores de itens mock: ({n_items}, {n_factors})"
-        log_and_print(self.cfg.path_log, message, "normal")
-        
-        # Criar factores aleatórios normalizados
-        mock_factors = np.random.normal(0, 0.1, (n_items, n_factors))
-        
-        # Normalizar para ter variância consistente
-        norms = np.linalg.norm(mock_factors, axis=1, keepdims=True)
-        norms[norms == 0] = 1
-        mock_factors = mock_factors / norms * np.sqrt(n_factors)
-        
-        return mock_factors
+        save_json(self.cfg.path_06_collaborative_models_comparison_json_file, results)
+        log_and_print(path_log, f"Resultados da comparação guardados em {self.cfg.path_06_collaborative_models_comparison_json_file}", "success")
 
-    """
-        Avalia modelo com tratamento de dimensões
-    """
-    def _evaluate_model_robust(self, model_name: str, test_df: pd.DataFrame,
-                              user_factors: np.ndarray, item_factors: np.ndarray,
-                              user_to_idx: Dict, item_to_idx: Dict,
-                              train_matrix: np.ndarray, n_users: int, n_items: int):
-        
+        report  =   self.generate_summary_report(results)
+        report_path =   os.path.join(os.path.dirname(self.cfg.path_06_collaborative_models_comparison_json_file), 'comparison_report.json')
+        save_json(report_path, report)
+        return results
+
+    def _save_model_results(self, name: str, metrics: Dict):
+        model_dir   =   get_model_dir(self.cfg, name)
+        save_json(os.path.join(model_dir, 'evaluation_results.json'), metrics)
+
+    # ------------------------------------------------------------------ relatório
+    def generate_summary_report(self, results: Dict) -> Dict:
         path_log    =   self.cfg.path_log
-        message =   f"Avaliando modelo {model_name}..."
-        log_and_print(path_log, message, "normal")
-        
-        try:
-            # Verificar e corrigir dimensões
-            message =   (
-                f"Dimensões originais - User: {user_factors.shape}, Item: {item_factors.shape}\n"
-                f"Dimensões esperadas - Users: {n_users}, Items: {n_items}"
-            )
-            log_and_print(path_log, message, "info")
-            
-            # Corrigir dimensões de utilizadores se necessário
-            if user_factors.shape[0] != n_users:
-                message =   f"Ajustando utilizadores: {user_factors.shape[0]} -> {n_users}"
-                log_and_print(path_log, message, "normal")
+        valid       =   {m: r for m, r in results.items() if isinstance(r, dict) and 'error' not in r}
+        report      =   {}
 
-                if user_factors.shape[0] > n_users:
-                    user_factors = user_factors[:n_users]
-                else:
-                    # Expandir com factores aleatórios
-                    missing_users = n_users - user_factors.shape[0]
-                    random_users = np.random.normal(0, 0.1, (missing_users, user_factors.shape[1]))
-                    user_factors = np.vstack([user_factors, random_users])
-            
-            # Corrigir dimensões de itens
-            if item_factors.shape[0] != n_items:
-                message =   f"Factores de itens têm dimensão incorrecta: {item_factors.shape[0]} vs {n_items}\nCorrigindo..."
-                log_and_print(path_log, message, "warning")
-                
-                
-                if model_name in ['BPR', 'WMF']:
-                    # Para BPR e WMF, os factores parecem estar transpostos ou truncados
-                    if item_factors.shape[0] == user_factors.shape[1]:
-                        message =   f"Recriando factores de itens para {model_name}..."
-                        log_and_print(path_log, message, "normal")
-                        item_factors = self._create_mock_item_factors(n_items, user_factors.shape[1])
-                    
-                    else:
-                        # Expandir ou truncar conforme necessário
-                        n_factors = item_factors.shape[1]
+        if not valid:
+            log_and_print(path_log, "Nenhum modelo avaliado com sucesso", "error")
+            return report
 
-                        if item_factors.shape[0] > n_items:
-                            item_factors = item_factors[:n_items]
-                        else:
-                            # Criar novos factores
-                            item_factors = self._create_mock_item_factors(n_items, n_factors)
-            
-            message =   f"Dimensões finais - User: {user_factors.shape}, Item: {item_factors.shape}"
-            log_and_print(path_log, message, "info")
-            
-            # Usar o avaliador
-            evaluator = Evaluator(self.cfg)
-            
-            model_results = evaluator.evaluate_model(
-                test_df, user_factors, item_factors, 
-                user_to_idx, item_to_idx, train_matrix, 
-                model_type=model_name
-            )
-            
-            # Guardar resultados específicos do modelo
-            model_results_path = os.path.join(self.model_dirs[model_name], 'evaluation_results.json')
-            with open(model_results_path, 'w') as f:
-                json.dump(model_results, f, indent=4)
-            
-            message =   f"Resultados guardados em: {model_results_path}"
-            log_and_print(path_log, message, "success")
-            
-            return model_results
-            
-        except Exception as e:
-            message =   f"Erro ao avaliar modelo {model_name}: {str(e)}"
-            log_and_print(path_log, message, "error")
+        #   Melhor por métrica
+        best_per_metric =   {}
+        for metric in ACCURACY_METRICS + BEYOND_METRICS:
+            candidates  =   {m: r.get(metric) for m, r in valid.items() if metric in r}
+            if candidates:
+                best_per_metric[metric] =   max(candidates, key=candidates.get)
+        report['best_per_metric']   =   best_per_metric
 
-            import traceback
-            traceback.print_exc()
-            return {"error": str(e)}
+        #   Ranking médio nas métricas de exatidão (1 = melhor)
+        ranks   =   {m: [] for m in valid}
+        for metric in ACCURACY_METRICS:
+            values  =   {m: r.get(metric, 0.0) for m, r in valid.items()}
+            order   =   sorted(values, key=values.get, reverse=True)
+            for position, m in enumerate(order, 1):
+                ranks[m].append(position)
+        mean_rank   =   {m: float(np.mean(v)) for m, v in ranks.items()}
+        report['mean_rank_accuracy']    =   dict(sorted(mean_rank.items(), key=lambda kv: kv[1]))
+        report['overall_best']          =   min(mean_rank, key=mean_rank.get)
 
-    """
-        Gera um relatório resumido da comparação
-    """    
-    def generate_summary_report(self, results: Dict):
-        path_log    =   self.cfg.path_log
-        message =   "=== RELATÓRIO DE COMPARAÇÃO ==="
-        log_and_print(path_log, message, "normal")
-        
-        valid_models = {k: v for k, v in results.items() 
-                       if isinstance(v, dict) and 'error' not in v}
-        
-        if not valid_models:
-            message =   "Nenhum modelo foi avaliado com sucesso."
-            log_and_print(path_log, message, "error")
-            return
-        
-        metrics = ['precision@k', 'recall@k', 'ndcg@k', 'hit_ratio@k', 
-                  'coverage@k', 'diversity@k', 'novelty@k', 'serendipity@k']
-        
-        best_models = {}
-        
-        for metric in metrics:
-            best_value = -1
-            best_model = None
-            
-            for model_name, model_results in valid_models.items():
-                if metric in model_results and model_results[metric] > best_value:
-                    best_value = model_results[metric]
-                    best_model = model_name
-            
-            if best_model:
-                best_models[metric] = (best_model, best_value)
-        
-        message =   "\nMelhores modelos por métrica:"
-        log_and_print(path_log, message, "info")
-        for metric, (model, value) in best_models.items():
-            message =   f"  {metric}: {model} ({value:.4f})"
-            log_and_print(path_log, message, "info")
-        
-        # Score geral ponderado
-        overall_scores = {}
-        for model_name, model_results in valid_models.items():
-            score = 0
-            weights = {
-                'precision@k': 2.0, 'recall@k': 2.0, 'ndcg@k': 2.0,  # Métricas principais
-                'hit_ratio@k': 1.5, 'map@k': 1.5, 'mrr': 1.5,        # Métricas importantes
-                'coverage@k': 1.0, 'diversity@k': 1.0,               # Métricas secundárias
-                'novelty@k': 0.8, 'serendipity@k': 0.8               # Métricas exploratórias
-            }
-            
-            for metric, weight in weights.items():
-                if metric in model_results:
-                    score += model_results[metric] * weight
-            
-            overall_scores[model_name] = score
-        
-        if overall_scores:
-            best_overall = max(overall_scores, key=overall_scores.get)
-            message =   f"\nMelhor modelo geral: {best_overall} (score: {overall_scores[best_overall]:.4f})"
-            log_and_print(path_log, message, "info")
-            
-        
-        # Relatório detalhado
-        report = {
-            "timestamp": datetime.now().isoformat(),
-            "best_models": best_models,
-            "overall_best": best_overall if overall_scores else None,
-            "overall_scores": overall_scores,
-            "detailed_results": results,
-            "correction_notes": [
-                "Dimensões de factores corrigidas automaticamente",
-                "Factores mock criados para modelos com dimensões inválidas",
-                "CDAE avaliado com estratégia específica",
-                "Resultados individuais guardados por modelo"
-            ]
+        #   Melhor modelo aprendido e melhor baseline
+        learned_candidates  =   {m: v for m, v in mean_rank.items() if m not in BASELINES}
+        if learned_candidates:
+            report['best_non_baseline'] =   min(learned_candidates, key=learned_candidates.get)
+
+        #   Lift face ao MostPop
+        if 'MostPop' in valid:
+            lift    =   {}
+            for m, r in valid.items():
+                lift[m] =   {}
+                for metric in ['precision@k', 'recall@k', 'ndcg@k', 'hit_ratio@k', 'map@k']:
+                    base    =   valid['MostPop'].get(metric, 0.0)
+                    lift[m][metric] =   float(r.get(metric, 0.0) / base) if base > 0 else None
+            report['lift_vs_mostpop']   =   lift
+
+        #   Score ponderado antigo (apenas informação / continuidade com o relatório)
+        legacy_weights  =   {'precision@k': 2, 'recall@k': 2, 'ndcg@k': 2, 'hit_ratio@k': 1.5, 'map@k': 1.5,
+                             'mrr': 1.5, 'coverage@k': 1, 'diversity@k': 1, 'novelty@k': 0.8, 'serendipity@k': 0.8}
+        report['legacy_weighted_score'] =   {
+            m: float(sum(r.get(metric, 0.0) * w for metric, w in legacy_weights.items())) for m, r in valid.items()
         }
-        
-        report_path = os.path.join(os.path.dirname(self.cfg.path_06_collaborative_models_comparison_json_file), 'comparison_report.json')
-        with open(report_path, 'w') as f:
-            json.dump(report, f, indent=4)
-        
-        message =   f"Relatório detalhado guardado em {report_path}"
-        log_and_print(path_log, message, "success")
+
+        stored  =   self._read_weights()
+        if stored:
+            report['ensemble_weights']  =   stored
+
+        #   Log
+        log_and_print(path_log, "=== RESUMO DA COMPARAÇÃO ===", "normal")
+        for metric in ACCURACY_METRICS + BEYOND_METRICS:
+            line    =   " | ".join(f"{m}: {r.get(metric, float('nan')):.4f}" for m, r in valid.items())
+            log_and_print(path_log, f"{metric:15s} {line}", "info")
+        log_and_print(path_log, f"Ranking médio (exatidão): {report['mean_rank_accuracy']}", "info")
+        log_and_print(path_log, f"Melhor modelo geral: {report['overall_best']}", "success")
+        if 'MostPop' in valid:
+            log_and_print(path_log, "Lift face ao MostPop (precision@k): " +
+                          ", ".join(f"{m}={v['precision@k']:.2f}x" for m, v in report['lift_vs_mostpop'].items()
+                                    if v['precision@k'] is not None), "info")
+        return report
+
+    def _read_weights(self) -> Optional[Dict]:
+        from utils.u6_collaborative.utils_6_12_common import load_ensemble_weights
+        return load_ensemble_weights(self.cfg)
 
 
 def main():
-    #   Carregar configuração
     cfg =   MyConfiguration.get_instance(ProjectPhase.COLLABORATIVE)
-
     cfg.set_path_log(cfg.path_log_collaborative_1_main)
-    path_log    =   cfg.path_log
 
     comparator  =   ModelComparator(cfg)
     comparator.run_comparison()
-
-
 
 
 if __name__ == "__main__":

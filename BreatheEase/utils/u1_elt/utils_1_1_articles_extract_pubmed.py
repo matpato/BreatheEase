@@ -1,12 +1,16 @@
 #########################################################################################
-#                                                                                       #  
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
 #                                                                                       #
-#   ISEL                                                                                #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -55,7 +59,7 @@ from utils.u1_elt.utils_1_0_articles_save import save_json_file, save_csv_file
         Args:
             config: Objeto de configuração contendo todos os parâmetros necessários
     """
-def extract_pubmed(config: Any) -> None:
+def extract_pubmed(config: Any) -> int: #None:
     #   Preparar pesquisa na PubMed
     log_and_print(config.path_log, "Preparando pesquisa na PubMed", "step")
 
@@ -85,8 +89,12 @@ def extract_pubmed(config: Any) -> None:
     log_and_print(config.path_log, "Guardar detalhes dos artigos", "step")
     save_csv_file(config.path_01_elt_articles_csv_file, articles)
 
-    message = f"Processo concluído! Artigos guardados em: {config.dir_01_elt_articles_json}"
+    #message = f"Processo concluído! Artigos guardados em: {config.dir_01_elt_articles_json}"
+    #log_and_print(config.path_log, message, "success")
+
+    message = f"Processo concluído! {len(articles)} artigos guardados em: {config.dir_01_elt_articles_json}"
     log_and_print(config.path_log, message, "success")
+    return len(articles)  # Retorna o número de artigo
 
 """
     Objetivo:
@@ -129,7 +137,7 @@ def search_pubmed(path_log: str, keywords: List[str], max_results: int = 100, st
         pubmed_ids: Lista de IDs PubMed para processar
         start_date: Data de início do filtro (formato YYYY/MM/DD)
         end_date: Data final do filtro (formato YYYY/MM/DD)
-        json_dir: Diretório para armazenar os arquivos JSON
+        json_dir: Diretoria para armazenar os arquivos JSON
     Returns:
         Lista de artigos com informações resumidas para exportação CSV
 """

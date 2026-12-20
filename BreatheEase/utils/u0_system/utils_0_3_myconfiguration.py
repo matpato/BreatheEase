@@ -1,12 +1,16 @@
 #########################################################################################
-#                                                                                       #  
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
 #                                                                                       #
-#   ISEL                                                                                #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -45,10 +49,12 @@ from utils.u0_system.utils_0_2_config import (read_config, verify_section_config
 """
 class ProjectPhase(Enum):
     APP             =   auto()  #   Fase principal da aplicação
+    TEST            =   auto()  #   Fase de testes de sistema
     ELT             =   auto()  #   Fase de obtenção dos artigos
     NER             =   auto()  #   Fase de obtenção das entidades
     DATASET         =   auto()  #   Fase de criação do dataset
     KB              =   auto()  #   Fase de Knowledge Base
+    EVALUATE        =   auto()  #   Fase de Recomendação
     CONTENTBASED    =   auto()  #   Fase de Sistema de Recomendação com Filtragem Baseada em Conteúdo
     COLLABORATIVE   =   auto()  #   Fase de Sistema de Recomendação com Filtragem Colaborativa
 
@@ -100,6 +106,10 @@ class MyConfiguration:
         if phase == ProjectPhase.APP:
             self._init_app_config(config)
 
+        #   FASE DE TESTES DE SISTEMA
+        elif phase == ProjectPhase.TEST:
+            self._init_test_config(config)
+
         #   FASE ELT
         elif phase == ProjectPhase.ELT:
             self._init_elt_config(config)
@@ -115,6 +125,10 @@ class MyConfiguration:
         #   FASE KB
         elif phase == ProjectPhase.KB:
             self._init_kb_config(config)
+
+        #   FASE EVALUATE
+        elif phase == ProjectPhase.EVALUATE:
+            self._init_evaluate_config(config)
 
         #   FASE CONTENTBASED
         elif phase == ProjectPhase.CONTENTBASED:
@@ -223,6 +237,18 @@ class MyConfiguration:
                     requirements=requirements,
                     scripts=scripts
                 )
+
+    """
+        Objetivo:
+            Inicializa as configurações específicas para a fase TEST (testes).
+        Args:
+            config (configparser.ConfigParser): Objeto de configuração carregado.
+    """
+    def _init_test_config(self, config: configparser.ConfigParser) -> None:
+        #   Diretoria onde são guardados os testes
+        self.dir_0_test         =   get_dir_from_config(config, "dir_0_test")
+        #   Caminho para o ficheiro que guarda os packages
+        self.path_test_package  =   get_dir_from_config(config, "path_test_package")
     
     """
         Objetivo:
@@ -241,6 +267,8 @@ class MyConfiguration:
         self.path_log_elt_2_duplicated   =   get_dir_from_config(config, "path_log_elt_2_duplicated")
         #   Caminho para o ficheiro de log da ação 3
         self.path_log_elt_3_invalid   =   get_dir_from_config(config, "path_log_elt_3_invalid")
+        #   Caminho para o ficheiro de log da ação 4
+        self.path_log_elt_4_validate = get_dir_from_config(config, "path_log_elt_4_validate")
 
         #   Diretoria onde são guardados os ficheiros JSON referentes aos artigos recolhidos
         self.dir_01_elt_articles_json       =   get_dir_from_config(config, "dir_01_elt_articles_json") 
@@ -251,6 +279,9 @@ class MyConfiguration:
         self.dir_01_elt_articles_json_invalid       =   get_dir_from_config(config, "dir_01_elt_articles_json_invalid")
         #   Caminho do ficheiro CSV referente aos artigos inválidos recolhidos
         self.path_01_elt_articles_csv_file_invalid  =   get_dir_from_config(config, "path_01_elt_articles_csv_file_invalid")
+
+        #   Caminho do ficheiro CSV de artigos por autor (user_articles)
+        self.path_01_elt_user_articles_csv_file = get_dir_from_config(config, "path_01_elt_user_articles_csv_file")
 
         # ---------------------------------------  ALL  --------------------------------------- #
         #   Obter palavras-chave
@@ -322,6 +353,8 @@ class MyConfiguration:
         #   Caminho do ficheiro CSV referente ás entidades recolhidas Stanza
         self.path_02_ner_entities_csv_file_stanza    =   get_dir_from_config(config, "path_02_ner_entities_csv_file_stanza")        
 
+        #   Diretoria onde são guardados os ficheiros referentes ás entidades recolhidas Merpy
+        self.dir_02_ner_entities_merpy     =   get_dir_from_config(config, "dir_02_ner_entities_merpy")
         #   Diretoria onde são guardados os ficheiros JSON referentes ás entidades recolhidas Merpy
         self.dir_02_ner_entities_json_merpy     =   get_dir_from_config(config, "dir_02_ner_entities_json_merpy")        
         #   Caminho do ficheiro CSV referente ás entidades recolhidas Merpy
@@ -332,6 +365,9 @@ class MyConfiguration:
 
         #   Ontologias Merpy ativas
         self.active_lexicons    =   [item.strip() for item in get_list_from_config(config, "ONTO", "active_lexicons")]
+
+        #   Diretoria onde são guardadas as blacklists de entidades para a fase NER
+        self.dir_02_ner_blacklist_entities = get_dir_from_config(config, "dir_02_ner_blacklist_entities")
         
     """
         Objetivo:
@@ -380,6 +416,28 @@ class MyConfiguration:
         #   Diretoria para os dataset separados por ontologia
         self.dir_03_dataset_separate = get_dir_from_config(config, "dir_03_dataset_separate")
 
+        # Diretoria das blacklists de entidades
+        self.dir_03_blacklist_entities = get_dir_from_config(config, "dir_03_blacklist_entities")
+    
+        # Caminhos do dataset MERPY e filtrado
+        self.path_03_dataset_merpy_csv = get_dir_from_config(config, "path_03_dataset_merpy_csv")
+        self.path_03_dataset_filtered_csv = get_dir_from_config(config, "path_03_dataset_filtered_csv")
+        self.dir_03_dataset_filtered = get_dir_from_config(config, "dir_03_dataset_filtered")
+
+        # Lê a lista de prefixos a remover (da seção LEXICON)
+        self.lexicons_to_remove = [item.strip() for item in get_list_from_config(config, "LEXICON", "lexicons_to_remove")]
+        # Lê se deve remover por léxico (default False)
+        self.remove_lexicons = config["LEXICON"].getboolean("remove_lexicons", False)
+
+        # Lista de caminhos dos datasets (usa a mesma lógica das listas de scripts)
+        self.path_03_dataset_list_to_validation = get_script_list_from_config(config, "PATH", "path_03_dataset_list_to_validation")
+        # Caminho para o ficheiro JSON de estatísticas
+        self.path_03_dataset_statistics_json = get_dir_from_config(config, "path_03_dataset_statistics_json")
+        # Diretoria base para os gráficos de validação
+        self.dir_03_dataset_validation = get_dir_from_config(config, "dir_03_dataset_validation")
+
+
+
     """
         Objetivo:
             Inicializa as configurações específicas para a fase KB (Knowledge Base).
@@ -399,6 +457,8 @@ class MyConfiguration:
         self.path_log_kb_3_create       =   get_dir_from_config(config, "path_log_kb_3_create")
         #   Caminho para o ficheiro de log da ação 4
         self.path_log_kb_4_backup       =   get_dir_from_config(config, "path_log_kb_4_backup")
+        #   Caminho para o ficheiro de log da ação 4 - similaridade estrutural
+        self.path_log_kb_4_structural   =   get_dir_from_config(config, "path_log_kb_4_structural")
         
         #   Caminho para o caminho de info
         self.path_04_kb_info    =   get_dir_from_config(config, "path_04_kb_info")
@@ -443,7 +503,36 @@ class MyConfiguration:
         self.dir_04_kb_dataset_temp =   get_dir_from_config(config, "dir_04_kb_dataset_temp")
         
         self.dir_04_kb_backup   =   get_dir_from_config(config, "dir_04_kb_backup")
+
+        self.smiles_cache_path = get_dir_from_config(config, "smiles_cache_path")
+        self.chebi_complete_path = get_dir_from_config(config, "chebi_complete_path")
+
     
+    """
+        Objetivo:
+            Inicializa as configurações específicas para a fase EVALUATE.
+        Args:
+            config (configparser.ConfigParser): Objeto de configuração carregado.
+    """
+    def _init_evaluate_config(self, config: configparser.ConfigParser) -> None:
+        #   Diretoria onde são guardados todas as informações da fase
+        self.dir_info_evaluate    =   get_dir_from_config(config, "dir_info_evaluate")
+        #   Caminho para o ficheiro de log
+        self.path_log_evaluate    =   get_dir_from_config(config, "path_log_evaluate")
+        #   Caminho para o ficheiro de log da ação 1
+        self.path_log_evaluate_1_statistics    =   get_dir_from_config(config, "path_log_evaluate_1_statistics")
+
+        #   Caminho para o ficheiro csv de dataset de entrada
+        self.path_05_evaluate_dataset_csv_file_merpy    =   get_dir_from_config(config, "path_05_evaluate_dataset_csv_file_merpy")
+        
+        #   Ontologias Merpy ativas
+        verify_section_config(config, "ONTO")
+        self.active_lexicons    =   [item.strip() for item in get_list_from_config(config, "ONTO", "active_lexicons")]
+        
+        self.dir_05_evaluate_plots_statistics   =   get_dir_from_config(config, "dir_05_evaluate_plots_statistics")
+        pass
+    
+
     """
         Objetivo:
             Inicializa as configurações específicas para a fase CONTENTBASED.
@@ -550,6 +639,14 @@ class MyConfiguration:
         #   Caminho para o ficheiro que guarda modelo cdae
         self.path_06_collaborative_model_cdae = os.path.join(self.dir_06_collaborative_model_cdae, f"{base_name}_cdae.h5")
 
+        #   Baselines: MostPop (popularidade), Random e ItemKNN
+        self.dir_06_collaborative_model_mostpop = os.path.join(self.dir_06_collaborative_model, "MostPop")
+        self.path_06_collaborative_model_mostpop = os.path.join(self.dir_06_collaborative_model_mostpop, f"{base_name}_mostpop{ext}")
+        self.dir_06_collaborative_model_random = os.path.join(self.dir_06_collaborative_model, "Random")
+        self.path_06_collaborative_model_random = os.path.join(self.dir_06_collaborative_model_random, f"{base_name}_random{ext}")
+        self.dir_06_collaborative_model_itemknn = os.path.join(self.dir_06_collaborative_model, "ItemKNN")
+        self.path_06_collaborative_model_itemknn = os.path.join(self.dir_06_collaborative_model_itemknn, f"{base_name}_itemknn{ext}")
+
         #   Caminho para o ficheiro de scores de popularidade dos itens
         self.path_06_collaborative_popularity_csv_file = get_dir_from_config(config, "path_06_collaborative_popularity_csv_file")
         #   Caminho para o ficheiro de resultados da avaliação dos modelos
@@ -571,6 +668,11 @@ class MyConfiguration:
 
         #   Diretoria para resultados do ensemble
         self.dir_06_collaborative_ensemble = get_dir_from_config(config, "dir_06_collaborative_ensemble")
+        #   Pesos do ensemble (calculados na validação pelo comparator)
+        self.path_06_collaborative_ensemble_weights_json_file = os.path.join(self.dir_06_collaborative_ensemble, "ensemble_weights.json")
+        #   Resultados da avaliação das recomendações de artigos
+        self.path_06_collaborative_article_evaluation_json_file = os.path.join(
+            os.path.dirname(self.path_06_collaborative_models_comparison_json_file), "article_evaluation_results.json")
 
         #   Diretoria para backups
         self.dir_06_collaborative_backup = get_dir_from_config(config, "dir_06_collaborative_backup")
@@ -579,7 +681,10 @@ class MyConfiguration:
         #   Proporção dos dados a ser usada para teste (1.0 = 100%)
         self.test_size = float(config["PARAMETERS"].get("test_size", "0.2"))
         #   Semente para reprodutibilidade de resultados aleatórios
-        self.random_state = int(config["PARAMETERS"].get("random_state", "42"))
+        #   (a variável de ambiente COLLAB_RANDOM_STATE tem prioridade: usada pelo utils_6_15_multi_seed.py)
+        self.random_state = int(os.environ.get("COLLAB_RANDOM_STATE", config["PARAMETERS"].get("random_state", "42")))
+        #   Modo de produção: treinar com TODOS os dados (ver config.ini)
+        self.final_fit = config["PARAMETERS"].getboolean("final_fit", False)
         
         #   Mínimo de interações para um utilizador ser considerado
         self.min_user_interactions = int(config["PARAMETERS"].get("min_user_interactions", "3"))
@@ -588,6 +693,8 @@ class MyConfiguration:
         
         #   Método de divisão: 'temporal' (por tempo) ou 'random' (aleatório)
         self.split_method = config["PARAMETERS"].get("split_method", "temporal")
+
+        self.year_group_size = int(config["PARAMETERS"].get("year_group_size", "3"))
         
         #   Grau de diversificação nas recomendações (0-1) 
         self.diversity_factor = float(config["PARAMETERS"].get("diversity_factor", "0.3"))
@@ -637,6 +744,8 @@ class MyConfiguration:
         self.wmf_batch_size = int(config["MODEL"].get("wmf_batch_size", "800"))
         #   WMF:    Regularização adicional
         self.wmf_additional_reg = float(config["MODEL"].get("wmf_additional_reg", "0.005"))
+        #   WMF:    Aplicar log1p à contagem (rating) antes de calcular a confiança
+        self.wmf_use_log1p = config["MODEL"].getboolean("wmf_use_log1p", True)
 
         #   CDAE:    Número de neurónios na camada oculta
         self.cdae_hidden_factors = int(config["MODEL"].get("cdae_hidden_factors", "128"))
@@ -654,6 +763,9 @@ class MyConfiguration:
         self.cdae_dropout_rate = float(config["MODEL"].get("cdae_dropout_rate", "0.2"))
         #   CDAE:    Paciência para early stopping (épocas sem melhoria)
         self.cdae_patience = int(config["MODEL"].get("cdae_patience", "5"))
+
+        #   ItemKNN (baseline): número de vizinhos por item
+        self.itemknn_neighbors = int(config["MODEL"].get("itemknn_neighbors", "100"))
 
         # ----------------------------------    EVALUATION    --------------------------------- #
         #   Número de itens a considerar nas métricas top-K
@@ -681,6 +793,10 @@ class MyConfiguration:
         # -----------------------------------    ENSEMBLE    ---------------------------------- #
         #   Ativar/desativar sistema de ensemble
         self.enable_ensemble = config["ENSEMBLE"].getboolean("enable_ensemble", True)
+        #   Método de normalização dos scores de cada modelo antes de combinar no ensemble:
+        #   'minmax' (original) ou 'rank' (robusto a modelos com distribuições de scores
+        #   muito diferentes em forma/escala)
+        self.score_normalization = config["ENSEMBLE"].get("score_normalization", "minmax")
 
         # --------------------------------    COLLABORATIVE    -------------------------------- #
         self.scripts    =   self._get_collaborative_scripts(config)
@@ -688,6 +804,7 @@ class MyConfiguration:
 
         self.path_01_elt_articles_csv_file  =   get_dir_from_config(config, "path_01_elt_articles_csv_file")
         self.path_02_ner_entities_csv_file_merpy =   get_dir_from_config(config, "path_02_ner_entities_csv_file_merpy")
+
 
     """
         Objetivo:
@@ -733,6 +850,7 @@ class MyConfiguration:
             print(f"Erro ao ler pipeline do config: {e}")
             return self._get_collaborative_scripts_default()
 
+
     """
         Objetivo:
             Pipeline padrão caso não esteja configurado
@@ -744,13 +862,18 @@ class MyConfiguration:
             (resolve_path("utils/u6_collaborative/utils_6_2_model_bpr.py"), "Treino do Modelo BPR"),
             (resolve_path("utils/u6_collaborative/utils_6_3_model_wmf.py"), "Treino do Modelo WMF"),
             (resolve_path("utils/u6_collaborative/utils_6_4_model_cdae.py"), "Treino do Modelo CDAE"),
-            (resolve_path("utils/u6_collaborative/utils_6_5_item_popularity.py"), "Cálculo de Popularidade de Itens"),
+            (resolve_path("utils/u6_collaborative/utils_6_5_item_popularity.py"), "Cálculo de Popularidade e Baseline MostPop"),
+            (resolve_path("utils/u6_collaborative/utils_6_13_baselines.py"), "Treino dos Baselines Random e ItemKNN"),
             (resolve_path("utils/u6_collaborative/utils_6_7_model_comparator.py"), "Comparação de Modelos"),
             (resolve_path("utils/u6_collaborative/utils_6_8_recommender.py"), "Recomendações do Modelo BPR", "BPR"),
-            (resolve_path("utils/u6_collaborative/utils_6_8_recommender.py"), "Recomendações do Modelo WMF", "WMF"), 
+            (resolve_path("utils/u6_collaborative/utils_6_8_recommender.py"), "Recomendações do Modelo WMF", "WMF"),
             (resolve_path("utils/u6_collaborative/utils_6_8_recommender.py"), "Recomendações do Modelo CDAE", "CDAE"),
+            (resolve_path("utils/u6_collaborative/utils_6_8_recommender.py"), "Recomendações do Modelo MostPop", "MostPop"),
+            (resolve_path("utils/u6_collaborative/utils_6_8_recommender.py"), "Recomendações do Modelo ItemKNN", "ItemKNN"),
             (resolve_path("utils/u6_collaborative/utils_6_9_ensemble_recommender.py"), "Recomendações Ensemble"),
-            (resolve_path("utils/u6_collaborative/utils_6_10_visualize_results.py"), "Criação de Visualizações")
+            (resolve_path("utils/u6_collaborative/utils_6_10_visualize_results.py"), "Criação de Visualizações"),
+            (resolve_path("utils/u6_collaborative/utils_6_11_article_recommender.py"), "Recomendações de Artigos"),
+            (resolve_path("utils/u6_collaborative/utils_6_14_article_evaluator.py"), "Avaliação de Artigos"),
         ]
 
     """
@@ -766,11 +889,18 @@ class MyConfiguration:
             ("Modelo WMF", self.path_06_collaborative_model_wmf),
             ("Modelo CDAE (melhor)", self.path_06_collaborative_model_cdae_best),
             ("Modelo CDAE", self.path_06_collaborative_model_cdae),
+            ("Modelo MostPop", self.path_06_collaborative_model_mostpop),
+            ("Modelo Random", self.path_06_collaborative_model_random),
+            ("Modelo ItemKNN", self.path_06_collaborative_model_itemknn),
+            ("Pesos do ensemble", self.path_06_collaborative_ensemble_weights_json_file),
             ("Resultados comparação", self.path_06_collaborative_models_comparison_json_file),
             ("Recomendações BPR", os.path.join(self.dir_06_collaborative_model_bpr, "recommendations.json")),
             ("Recomendações WMF", os.path.join(self.dir_06_collaborative_model_wmf, "recommendations.json")),
             ("Recomendações CDAE", os.path.join(self.dir_06_collaborative_model_cdae, "recommendations.json")),
+            ("Recomendações MostPop", os.path.join(self.dir_06_collaborative_model_mostpop, "recommendations.json")),
+            ("Recomendações ItemKNN", os.path.join(self.dir_06_collaborative_model_itemknn, "recommendations.json")),
             ("Recomendações Ensemble", os.path.join(self.dir_06_collaborative_ensemble, "recommendations.json")),
+            ("Avaliação de artigos", self.path_06_collaborative_article_evaluation_json_file),
         ]
 
     """

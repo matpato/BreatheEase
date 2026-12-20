@@ -1,15 +1,18 @@
 #########################################################################################
-#                                                                                       #  
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
 #                                                                                       #
-#   ISEL                                                                                #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
-
 
 # ************************************************************************************* #
 # ***********************************   IMPORT      *********************************** #
@@ -48,17 +51,21 @@ from utils.u1_elt.utils_1_0_articles_save import save_json_file, save_csv_file
     Args:
         config (Any): Objeto de configuração com parâmetros para a extração.
 """
-def extract_medrxiv(config: Any) -> None:
+def extract_medrxiv(config: Any) -> int: #None:
     #   Preparar pesquisa na MedRxiv
     keywords, split_dates   =   prepare_medrxiv(config)
 
     #   Pesquisar artigos na MedRxiv
+    #search_medrxiv(keywords, split_dates, config)
+    
+    articles_saved = search_medrxiv(keywords, split_dates, config)
 
-    search_medrxiv(keywords, 
-                   split_dates, 
-                   config)
+    #log_and_print(config.path_log, "Processo concluído!", "success")
 
-    log_and_print(config.path_log, "Processo concluído!", "success")
+    message = f"Processo concluído! {articles_saved} artigos extraídos do MedRxiv."
+    log_and_print(config.path_log, message, "success")
+    
+    return articles_saved  # Retorna o número de artigos
 
 """
     Objetivo:
@@ -69,7 +76,7 @@ def extract_medrxiv(config: Any) -> None:
         split_dates (List[Tuple[str, str]]): Intervalos de datas para pesquisa.
         config (Any): Objeto de configuração com parâmetros adicionais.
 """
-def search_medrxiv(keywords: List[str], split_dates: List[Tuple[str, str]], config: Any) -> None:
+def search_medrxiv(keywords: List[str], split_dates: List[Tuple[str, str]], config: Any) -> int: #None:
     #   Execuçãotar pesquisa
     log_and_print(config.path_log, "Pesquisando artigos no medRxiv...", "step")
 
@@ -101,6 +108,8 @@ def search_medrxiv(keywords: List[str], split_dates: List[Tuple[str, str]], conf
     print(f"\nTotal de artigos coletados: {articles_total}")
     print(f"Total de artigos que passaram no filtro: {total_filtered}")
     print(f"Artigos salvos em JSON: {config.dir_01_elt_articles_json}")
+
+    return total_filtered  # Retorna o número de artigos salvos
 
 """
     Objetivo:

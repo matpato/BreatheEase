@@ -1,12 +1,16 @@
 #########################################################################################
-#                                                                                       #  
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
 #                                                                                       #
-#   ISEL                                                                                #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -49,9 +53,9 @@ from utils.u1_elt.utils_1_0_articles_save import save_json_file, save_csv_file
     Objetivo:
         Coordena o processo completo de extração de artigos da Semantic Scholar.
     Args:
-        config: Objeto de configuração contendo parâmetros para a extração (diretórios, limites, datas, etc.)
+        config: Objeto de configuração contendo parâmetros para a extração (diretorias, limites, datas, etc.)
 """
-def extract_semantic_scholar(config: Any) -> None:
+def extract_semantic_scholar(config: Any) -> int: #None:
     #   Preparar pesquisa na Semantic Scholar
     log_and_print(config.path_log, "Preparando pesquisa na Semantic Scholar", "step")
 
@@ -75,8 +79,14 @@ def extract_semantic_scholar(config: Any) -> None:
     log_and_print(config.path_log, "Guardar detalhes dos artigos", "step")
     save_csv_file(config.path_01_elt_articles_csv_file, articles)
 
-    message =   f"Processo concluído! Artigos salvos em: {output_json_dir}"
+    #message =   f"Processo concluído! Artigos salvos em: {output_json_dir}"
+    #log_and_print(config.path_log, message, "success")
+
+    message = f"Processo concluído! {len(articles)} artigos salvos em: {output_json_dir}"
     log_and_print(config.path_log, message, "success")
+    return len(articles)  # Retorna o número de artigos
+
+
 
 """
     Objetivo:
@@ -87,14 +97,14 @@ def extract_semantic_scholar(config: Any) -> None:
         article_limit: Limite de artigos por palavra-chave
         start_date: Data de início do período (formato: YYYY/MM/DD)
         end_date: Data de término do período (formato: YYYY/MM/DD)
-        json_dir: Diretório para salvar os arquivos JSON
+        json_dir: Diretoria para salvar os arquivos JSON
     Returns:
         List[List[Union[str, int]]]: Lista de artigos processados com seus metadados
 """
 def search_semantic_scholar(log: str, keywords: List[str], article_limit: int, start_date: str, end_date: str, json_dir: str) -> List[List[Union[str, int]]]:
     all_articles = []
     for keyword in keywords:
-        message     =   f"🔍 Pesquisando artigos para: {keyword}"
+        message     =   f"Pesquisando artigos para: {keyword}"
         log_and_print(log, message, "info")
         
         papers      =   search_semantic_scholar_articles(log, keyword, article_limit)
@@ -151,7 +161,7 @@ def search_semantic_scholar_articles(log: str, query: str, limit: int = 100) -> 
         papers: Lista de artigos brutos da API
         start_date: Data de início do período (formato: YYYY/MM/DD)
         end_date: Data de término do período (formato: YYYY/MM/DD)
-        json_dir: Diretório para salvar os arquivos JSON        
+        json_dir: Diretoria para salvar os arquivos JSON        
     Returns:
         List[List[Union[str, int]]]: Lista de artigos processados com metadados
 """

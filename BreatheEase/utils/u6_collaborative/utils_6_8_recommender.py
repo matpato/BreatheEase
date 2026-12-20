@@ -1,47 +1,68 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 import pandas as pd
 import numpy as np
-import pickle
-import configparser
-import json
 from typing import Dict, List
 import os
 import sys
-from sklearn.metrics.pairwise import cosine_similarity
 
 from utils.u0_system.utils_0_3_myconfiguration import MyConfiguration, ProjectPhase
 from utils.u0_system.utils_0_1_prints import log_and_print
+from utils.u6_collaborative.utils_6_12_common import (
+    load_mappings, load_train_matrix, get_cold_items_mask, get_model_path, get_model_dir,
+    build_item_embeddings, cosine_similarity_matrix, get_seed, mmr_select, top_k_indices, save_json
+)
+
+SUPPORTED_MODELS    =   ['BPR', 'WMF', 'CDAE', 'MostPop', 'Random', 'ItemKNN']
+
 
 class Recommender:
     """
-        Inicializa o recomendador com otimizações de performance
+        Gera as recomendações de entidades de UM modelo (BPR, WMF, CDAE, MostPop, Random, ItemKNN).
     """
     def __init__(self, config: MyConfiguration, model_type: str = 'BPR'):
-        self.cfg = config
-        self.model_type = model_type
+        self.cfg        =   config
+        self.model_type =   model_type
 
-        #   Carregar mapeamentos
-        with open(self.cfg.path_06_collaborative_user_mapping, 'rb') as f:
-            self.user_to_idx = pickle.load(f)
-        with open(self.cfg.path_06_collaborative_item_mapping, 'rb') as f:
-            self.item_to_idx = pickle.load(f)
+        self.user_to_idx, self.item_to_idx  =   load_mappings(self.cfg)
+        self.n_users    =   len(self.user_to_idx)
+        self.n_items    =   len(self.item_to_idx)
 
-        self.n_users = len(self.user_to_idx)
-        self.n_items = len(self.item_to_idx)
+        self.idx_to_user    =   {v: k for k, v in self.user_to_idx.items()}
+        self.idx_to_item    =   {v: k for k, v in self.item_to_idx.items()}
 
-        self.idx_to_user = {v: k for k, v in self.user_to_idx.items()}
-        self.idx_to_item = {v: k for k, v in self.item_to_idx.items()}
-        
+        self.train_matrix   =   load_train_matrix(self.cfg, self.n_users, self.n_items)
+
+        #   Itens com poucas (ou zero) interações no TREINO não têm sinal para o modelo
+        min_item_interactions   =   getattr(self.cfg, 'min_item_interactions', 1)
+        self.cold_items_mask    =   get_cold_items_mask(self.train_matrix, min_item_interactions)
+        n_cold  =   int(self.cold_items_mask.sum())
+        if n_cold > 0:
+            log_and_print(
+                self.cfg.path_log,
+                f"{n_cold} itens com menos de {min_item_interactions} interações em treino serão excluídos das recomendações",
+                "warning"
+            )
+
+        self._item_similarity   =   None
         self.load_model()
 
-        processed_df = pd.read_csv(self.cfg.path_06_collaborative_processed_data_csv_file)
-        self.item_info = processed_df[['item', 'item_name']].drop_duplicates().set_index('item').to_dict()['item_name']
-        
-        train_df = pd.read_csv(self.cfg.path_06_collaborative_train_csv_file)
-        self.train_matrix = np.zeros((self.n_users, self.n_items))
-        for _, row in train_df.iterrows():
-            user_idx = row['user_idx']
-            item_idx = row['item_idx']
-            self.train_matrix[user_idx, item_idx] = row['rating']
+        processed_df    =   pd.read_csv(self.cfg.path_06_collaborative_processed_data_csv_file)
+        self.item_info  =   processed_df[['item', 'item_name']].drop_duplicates('item').set_index('item')['item_name'].to_dict()
 
     """
         Carrega o modelo treinado
@@ -51,228 +72,161 @@ class Recommender:
         try:
             if self.model_type == 'BPR':
                 from utils.u6_collaborative.utils_6_2_model_bpr import BPRModel
-                
-                model_path = self.cfg.path_06_collaborative_model_bpr
-                self.model = BPRModel(self.cfg)
-                self.model.n_users = self.n_users
-                self.model.n_items = self.n_items
-                self.model.load_model(model_path)
-
+                self.model  =   BPRModel(self.cfg)
             elif self.model_type == 'WMF':
                 from utils.u6_collaborative.utils_6_3_model_wmf import WMFModel
-
-                model_path = self.cfg.path_06_collaborative_model_wmf
-                self.model = WMFModel(self.cfg)
-                self.model.n_users = self.n_users
-                self.model.n_items = self.n_items
-                self.model.load_model(model_path)
-
+                self.model  =   WMFModel(self.cfg)
             elif self.model_type == 'CDAE':
                 from utils.u6_collaborative.utils_6_4_model_cdae import CDAEModel
-
-                model_path = self.cfg.path_06_collaborative_model_cdae
-                self.model = CDAEModel(self.cfg)
-                self.model.n_users = self.n_users
-                self.model.n_items = self.n_items
-                self.model.load_model(model_path)
+                self.model  =   CDAEModel(self.cfg)
+            elif self.model_type == 'MostPop':
+                from utils.u6_collaborative.utils_6_5_item_popularity import MostPopModel
+                self.model  =   MostPopModel(self.cfg)
+            elif self.model_type == 'Random':
+                from utils.u6_collaborative.utils_6_13_baselines import RandomModel
+                self.model  =   RandomModel(self.cfg)
+            elif self.model_type == 'ItemKNN':
+                from utils.u6_collaborative.utils_6_13_baselines import ItemKNNModel
+                self.model  =   ItemKNNModel(self.cfg)
             else:
                 message =   f"Tipo de modelo desconhecido: {self.model_type}"
                 log_and_print(path_log, message, "error")
                 raise ValueError(message)
+
+            self.model.n_users, self.model.n_items  =   self.n_users, self.n_items
+            self.model.load_model(get_model_path(self.cfg, self.model_type))
+
+            #   Modelos que precisam da matriz de treino na inferência
+            if self.model_type in ('CDAE', 'ItemKNN'):
+                self.model.set_train_matrix(self.train_matrix)
+
         except Exception as e:
             message =   f"Erro ao carregar o modelo {self.model_type}: {str(e)}"
             log_and_print(path_log, message, "error")
             raise ValueError(message)
 
+    def _get_item_similarity(self) -> np.ndarray:
+        if self._item_similarity is None:
+            embeddings  =   build_item_embeddings(self.train_matrix, seed=get_seed(self.cfg))
+            self._item_similarity   =   cosine_similarity_matrix(embeddings)
+        return self._item_similarity
+
+    """
+        Previsão de scores em batch (n_users_batch x n_items)
+    """
+    def predict_batch(self, user_indices: np.ndarray, top_k: int = None):
+        return np.asarray(self.model.predict_scores(np.asarray(user_indices)), dtype=np.float64)
+
     """
         Gera recomendações para todos os utilizadores usando processamento em batch
     """
     def recommend_for_all_users(self):
-        top_k = self.cfg.recommendation_top_k
-        batch_size = self.cfg.recommendation_batch_size
-        
-        all_recommendations = {}
-        user_ids = list(self.user_to_idx.keys())
-        user_indices = np.array([self.user_to_idx[user_id] for user_id in user_ids])
-        
-        # Processar em batches
+        top_k       =   self.cfg.recommendation_top_k
+        batch_size  =   self.cfg.recommendation_batch_size
+
+        all_recommendations =   {}
+        user_ids        =   list(self.user_to_idx.keys())
+        user_indices    =   np.array([self.user_to_idx[user_id] for user_id in user_ids])
+
         for start in range(0, len(user_indices), batch_size):
-            end = min(start + batch_size, len(user_indices))
-            batch_indices = user_indices[start:end]
-            
-            message = f"Processando batch {start//batch_size + 1}/{(len(user_indices)-1)//batch_size + 1}"
+            end             =   min(start + batch_size, len(user_indices))
+            batch_indices   =   user_indices[start:end]
+
+            message =   f"Processando batch {start//batch_size + 1}/{(len(user_indices)-1)//batch_size + 1}"
             log_and_print(self.cfg.path_log, message, "normal")
-            
-            batch_recommendations = self.recommend_for_user_batch(batch_indices, top_k)
-            
+
+            batch_recommendations   =   self.recommend_for_user_batch(batch_indices, top_k)
+
             for i, user_idx in enumerate(batch_indices):
-                user_id = self.idx_to_user[user_idx]
-                all_recommendations[str(user_id)] = batch_recommendations[i]
-        
-        # Guardar em ficheiro
-        
-        output_path = os.path.join(self.cfg.dir_06_collaborative_model, self.model_type, 'recommendations.json')
-        os.makedirs(os.path.dirname(output_path), exist_ok=True)
-        
-        with open(output_path, 'w') as f:
-            json.dump(all_recommendations, f, indent=4)
-        
+                all_recommendations[str(self.idx_to_user[int(user_idx)])]   =   batch_recommendations[i]
+
+        output_path =   os.path.join(get_model_dir(self.cfg, self.model_type), 'recommendations.json')
+        save_json(output_path, all_recommendations)
+
         return all_recommendations
 
     """
         Gera recomendações para um batch de utilizadores
     """
     def recommend_for_user_batch(self, user_indices: np.ndarray, top_k: int = None):
-        
         if top_k is None:
-            top_k = int(self.cfg.recommendation_top_k)
-        
-        # Obter scores em batch
-        batch_scores = self.predict_batch(user_indices, top_k=self.n_items)
-        
-        # Processar cada utilizador no batch
-        all_recommendations = []
-        for i, user_idx in enumerate(user_indices):
-            scores = batch_scores[i]
-            
-            # Definir scores de itens já interagidos como -infinito
-            scores[self.train_matrix[user_idx] > 0] = -np.inf
-            
-            # Aplicar diversificação se activado
-            diversify = self.cfg.diversify
-            if diversify:
-                top_indices = self.diversify_recommendations(scores, user_idx, top_k)
-            else:
-                top_indices = np.argsort(scores)[-top_k:][::-1]
-            
-            recommendations = []
-            for idx in top_indices:
-                item_id = self.idx_to_item[idx]
-                recommendations.append({
-                    'item_id': item_id,
-                    'item_name': self.item_info.get(item_id, 'Desconhecido'),
-                    'score': float(scores[idx])
-                })
-            
-            all_recommendations.append(recommendations)
-        
-        return all_recommendations
+            top_k   =   int(self.cfg.recommendation_top_k)
 
-    """
-        Previsão em batch para melhor performance
-    """
-    def predict_batch(self, user_indices: np.ndarray, top_k: int = None):
-        if top_k is None:
-            top_k = int(self.cfg.recommendation_top_k)
-        
-        if self.model_type == 'BPR':
-            # Calcular todos os scores de uma vez
-            scores = self.model.user_factors[user_indices] @ self.model.item_factors.T
-            return scores
-        elif self.model_type == 'WMF':
-            # Calcular todos os scores de uma vez
-            scores = self.model.user_factors[user_indices] @ self.model.item_factors.T
-            return scores
-        elif self.model_type == 'CDAE':
-            # Usar a função de batch do CDAE
-            indices, scores = self.model.predict_batch(user_indices, top_k=self.n_items)
-            return scores
-        else:
-            message = f"Tipo de modelo não suportado: {self.model_type}"
-            log_and_print(self.cfg.path_log, message, "error")
-            raise ValueError(message)
-    
-    """
-        Diversifica recomendações usando MMR
-    """
-    def diversify_recommendations(self, scores: np.ndarray, user_idx: int, top_k: int = 10):
-        
-        if not hasattr(self.model, 'item_factors'):
-            return np.argsort(scores)[-top_k:][::-1]
-        
-        diversity_factor = self.cfg.diversity_factor
-        item_similarity = cosine_similarity(self.model.item_factors)
-        
-        selected = []
-        candidates = list(range(len(scores)))
-        
-        interacted_items = np.where(self.train_matrix[user_idx] > 0)[0]
-        candidates = [c for c in candidates if c not in interacted_items and scores[c] > -np.inf]
-        
-        for _ in range(min(top_k, len(candidates))):
-            mmr_scores = []
-            for candidate in candidates:
-                if not selected:
-                    relevance = scores[candidate]
-                    diversity = 1
-                else:
-                    relevance = scores[candidate]
-                    max_similarity = max([item_similarity[candidate][s] for s in selected]) if selected else 0
-                    diversity = 1 - max_similarity
-                
-                mmr_score = diversity_factor * relevance + (1 - diversity_factor) * diversity
-                mmr_scores.append(mmr_score)
-            
-            best_idx = candidates[np.argmax(mmr_scores)]
-            selected.append(best_idx)
-            candidates.remove(best_idx)
-        
-        return np.array(selected)
+        batch_scores    =   self.predict_batch(user_indices)
+        diversify       =   self.cfg.diversify
+
+        all_recommendations =   []
+        for i, user_idx in enumerate(user_indices):
+            raw_scores  =   batch_scores[i]
+            scores      =   raw_scores.copy()
+
+            #   Remover itens já vistos e itens frios (a mesma regra do Evaluator)
+            scores[self.train_matrix[user_idx] > 0] =   -np.inf
+            scores[self.cold_items_mask]            =   -np.inf
+
+            if diversify:
+                top_indices =   mmr_select(scores, self._get_item_similarity(), top_k, self.cfg.diversity_factor,
+                                       pool_size=getattr(self.cfg, 'mmr_candidate_pool', 200))
+            else:
+                top_indices =   top_k_indices(scores, top_k)
+
+            recommendations =   []
+            for idx in top_indices:
+                item_id =   self.idx_to_item[int(idx)]
+                recommendations.append({
+                    'item_id':      item_id,
+                    'item_name':    self.item_info.get(item_id, 'Desconhecido'),
+                    'score':        float(raw_scores[idx])
+                })
+            all_recommendations.append(recommendations)
+
+        return all_recommendations
 
     """
         Gera recomendações para uma amostra de utilizadores
     """
     def sample_recommendations(self, num_users: int = None):
-        
         if num_users is None:
-            num_users = int(self.cfg.sample_users)
-        
-        user_ids = list(self.user_to_idx.keys())[:num_users]
-        sample_recommendations = {}
-        
+            num_users   =   int(self.cfg.sample_users)
+
+        user_ids    =   list(self.user_to_idx.keys())[:num_users]
+        sample_recommendations  =   {}
+
         for user_id in user_ids:
-            user_idx = self.user_to_idx[user_id]
-            recommendations = self.recommend_for_user_batch(np.array([user_idx]))[0]
-            sample_recommendations[str(user_id)] = recommendations
-        
+            user_idx    =   self.user_to_idx[user_id]
+            sample_recommendations[str(user_id)]    =   self.recommend_for_user_batch(np.array([user_idx]))[0]
+
         return sample_recommendations
 
 
 def main():
-    #   Carregar configuração
     cfg =   MyConfiguration.get_instance(ProjectPhase.COLLABORATIVE)
 
     cfg.set_path_log(cfg.path_log_collaborative_1_main)
     path_log    =   cfg.path_log
-    
-    # Ler argumentos
+
+    #   Ler argumentos
+    model_type  =   'BPR'
     if len(sys.argv) > 1:
-        model_type = sys.argv[1].upper()
-        if model_type not in ['BPR', 'WMF', 'CDAE']:
-            message =   f"Tipo de modelo inválido: {model_type}. Usando BPR como padrão."
-            log_and_print(path_log, message, "error")
-            model_type = 'BPR'
-    else:
-        model_type = 'BPR'
+        requested   =   {m.lower(): m for m in SUPPORTED_MODELS}.get(sys.argv[1].lower())
+        if requested is None:
+            log_and_print(path_log, f"Tipo de modelo inválido: {sys.argv[1]}. Válidos: {SUPPORTED_MODELS}. Usando BPR como padrão.", "error")
+        else:
+            model_type  =   requested
 
-    recommender = Recommender(config=cfg, model_type=model_type)
+    recommender =   Recommender(config=cfg, model_type=model_type)
 
-    message =   f"A gerar recomendações para todos os utilizadores com modelo {model_type}..."
-    log_and_print(path_log, message, "normal")
-    all_recommendations = recommender.recommend_for_all_users()
-    message =   f"Recomendações geradas para {len(all_recommendations)} utilizadores."
-    log_and_print(path_log, message, "info")
+    log_and_print(path_log, f"A gerar recomendações para todos os utilizadores com modelo {model_type}...", "normal")
+    all_recommendations =   recommender.recommend_for_all_users()
+    log_and_print(path_log, f"Recomendações geradas para {len(all_recommendations)} utilizadores.", "info")
 
-    # Gerar recomendações para pequena amostra de utilizadores
-    sample_recs = recommender.sample_recommendations(3)
+    sample_recs =   recommender.sample_recommendations(3)
 
-    message =   f"\nRecomendações de amostra para modelo {model_type}:"
-    log_and_print(path_log, message, "normal")
+    log_and_print(path_log, f"\nRecomendações de amostra para modelo {model_type}:", "normal")
     for user_id, recs in sample_recs.items():
         log_and_print(path_log, f"\nUtilizador: {user_id}", "normal")
         for i, rec in enumerate(recs, 1):
-            message =   f"{i}. {rec['item_name']} (Score: {rec['score']:.4f})"
-            log_and_print(path_log, message, "normal")
+            log_and_print(path_log, f"{i}. {rec['item_name']} (Score: {rec['score']:.4f})", "normal")
 
 
 if __name__ == "__main__":

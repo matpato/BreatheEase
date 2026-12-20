@@ -1,12 +1,16 @@
 #########################################################################################
-#                                                                                       #  
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
 #                                                                                       #
-#   ISEL                                                                                #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -17,7 +21,7 @@
 #   Módulos padrão do sistema e manipulação do ambiente
 import os                   #   Fornece funcionalidades para interagir com o sistema de arquivos e variáveis de ambiente
 import sys                  #   Fornece acesso a variáveis e funções do interpretador Python
-from pathlib import Path    #   Fornece uma interface orientada a objetos para manipulação de caminhos de arquivos e diretórios
+from pathlib import Path    #   Fornece uma interface orientada a objetos para manipulação de caminhos de arquivos e diretorias
 
 #   Manipulação de tempo e datas
 from datetime import datetime   #   Fornece classes para manipulação avançada de datas e horas
@@ -203,7 +207,7 @@ def print_step(word: str) -> None:
     Objetivo:
         Inicia o ficheiro que guarda os logs.  
     Args:
-        path: Caminho do diretório onde será criado o log
+        path: Caminho do diretoria onde será criado o log
         start_time: Timestamp de início
     Returns:
         str: Caminho completo para o arquivo de log
@@ -411,7 +415,7 @@ def log_close(log_path: str, metadata: str) -> None:
                         Se o arquivo já existir, seu conteúdo será completamente substituído.
 """
 def print_packages_list_in_file(file_path: str) -> None:
-    # Garantir que o diretório existe
+    # Garantir que o diretoria existe
     output_dir  =   Path(file_path).parent
     os.makedirs(output_dir, exist_ok=True)
 
@@ -436,10 +440,10 @@ def print_packages_list_in_terminal() -> None:
 # -----------------------------------  ARCHITECTURE  ---------------------------------- #
 """
     Objetivo:
-        Exibe a estrutura de diretórios e arquivos do projeto no terminal ou salva em um arquivo.
+        Exibe a estrutura de diretorias e arquivos do projeto no terminal ou salva em um arquivo.
     Args:
         print_in_file (bool, optional): 
-            Se True, salva a arquitetura no arquivo 'project_structure.txt' no diretório raiz.
+            Se True, salva a arquitetura no arquivo 'project_structure.txt' no diretoria raiz.
             Se False (padrão), imprime a estrutura no terminal.
 """
 def print_project_structure(print_in_file: bool = False) -> None:
@@ -457,23 +461,23 @@ def print_project_structure(print_in_file: bool = False) -> None:
     
 """
     Objetivo:
-        Construir a representação em árvore da estrutura de diretórios.
+        Construir a representação em árvore da estrutura de diretorias.
     Args:
-        current_path (str): Caminho absoluto do diretório atual sendo processado.
+        current_path (str): Caminho absoluto da diretoria atual sendo processado.
         prefix (str): Prefixo de indentação para o nível atual da árvore.
         lines (list): Lista acumuladora para armazenar as linhas da representação da árvore.
 """
 def _print_tree(current_path: str, prefix: str, lines: list) -> None:
     try:
         entries = sorted(os.listdir(current_path))
-        # Filtrar arquivos/diretórios ocultos
+        # Filtrar arquivos/diretorias ocultos
         entries = [e for e in entries if not e.startswith(".")] #   Ignorar ocultos
         full_paths = [os.path.join(current_path, e) for e in entries]
     except PermissionError:
         lines.append(f"{prefix}└── [acesso negado]")
         return
 
-    #   Caso especial: diretório contendo apenas  arquivos .json
+    #   Caso especial: diretoria contendo apenas  arquivos .json
     if entries and all(os.path.isfile(p) and p.endswith(".json") for p in full_paths) and entries:
         max_files   =   5
         limited     =   entries[:max_files]
@@ -486,7 +490,7 @@ def _print_tree(current_path: str, prefix: str, lines: list) -> None:
             lines.append(f"{prefix}└── {entries[-1]}")
         return
 
-    #   Processamento normal de diretórios/arquivos
+    #   Processamento normal de diretorias/arquivos
     last_index  =   len(entries) - 1
 
     for i, entry in enumerate(entries):
@@ -497,7 +501,7 @@ def _print_tree(current_path: str, prefix: str, lines: list) -> None:
         display_name    =   f"{entry}/" if os.path.isdir(full_path) else entry
         lines.append(f"{prefix}{connector}{display_name}")
 
-        #   Processar recursivamente subdiretórios
+        #   Processar recursivamente subdiretorias
         if os.path.isdir(full_path):
             extension   =   "    " if is_last else "│   "
             _print_tree(full_path, prefix + extension, lines)

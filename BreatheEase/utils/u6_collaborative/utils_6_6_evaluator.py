@@ -1,604 +1,389 @@
-import pandas as pd
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 import numpy as np
-import configparser
-import pickle
-from typing import Dict, List
+import pandas as pd
 import json
 import os
-from sklearn.metrics.pairwise import cosine_similarity
+import pickle
 import warnings
+from typing import Dict, List, Optional
+from scipy.stats import rankdata
 
 warnings.filterwarnings("ignore")
 
 from utils.u0_system.utils_0_3_myconfiguration import MyConfiguration, ProjectPhase
 from utils.u0_system.utils_0_1_prints import log_and_print
+from utils.u6_collaborative.utils_6_12_common import (
+    build_interaction_matrix, get_model_dir, get_cold_items_mask, sanitize_for_json
+)
+
 
 class Evaluator:
     """
-        Inicializa o avaliador de modelos com validações aprimoradas
+        Avaliador de modelos de recomendação (top-K).
     """
     def __init__(self, config: MyConfiguration):
         self.cfg = config
-    
-    """
-        Avalia o desempenho do modelo com métricas corrigidas e robustas
-    """
-    def evaluate_model(self, test_df: pd.DataFrame, 
-                      user_factors: np.ndarray, 
-                      item_factors: np.ndarray, 
-                      user_to_idx: Dict, 
-                      item_to_idx: Dict,
-                      train_matrix: np.ndarray = None,
-                      model_type: str = None) -> Dict:
-        path_log    =   self.cfg.path_log
 
-        message =   f"Avaliando modelo {model_type or 'desconhecido'}..."
-        log_and_print(path_log, message, "normal")
-        
-        n_users =   len(user_to_idx)
-        n_items =   len(item_to_idx)
-        
-        #   Criar matriz de teste
-        test_matrix         =   np.zeros((n_users, n_items))
-        test_interactions   =   0
-        
-        for _, row in test_df.iterrows():
-            user_idx    =   user_to_idx.get(row['user'])
-            item_idx    =   item_to_idx.get(row['item'])
-            if user_idx is not None and item_idx is not None:
-                test_matrix[user_idx, item_idx] =   1
-                test_interactions += 1
-        
-        message =   f"Interações de teste válidas: {test_interactions}"
-        log_and_print(path_log, message, "normal")
-        
-        if test_interactions == 0:
-            message =   "Nenhuma interação de teste válida encontrada!"
-            log_and_print(path_log, message, "error")
-            return self._create_default_metrics()
-        
-        metrics =   {}
-        top_k   =   self.cfg.evaluation_top_k
-        
-        #   Verificar dimensões dos fatores
-        if user_factors.shape[0] != n_users or item_factors.shape[0] != n_items:
-            message =   (
-                f"Dimensões inconsistentes\n"
-                f" - Utilizadores: {user_factors.shape[0]} vs {n_users},\n"
-                f" - Itens: {item_factors.shape[0]} vs {n_items}"
-            )
-            log_and_print(path_log, message, "error")
-        
-        #   Calcular predições
-        try:
-            predictions =   self._compute_predictions(user_factors, item_factors, model_type)
-            if predictions is None:
-                return self._create_default_metrics()
-                
-        except Exception as e:
-            message =   f"Erro no cálculo de predições: {str(e)}"
-            log_and_print(path_log, message, "error")
-            return self._create_default_metrics()
-        
-        #   Obter top-k itens para cada utilizador
-        top_items   =   self._get_top_k_items(predictions, top_k, train_matrix)
-        
-        #   Calcular métricas básicas
-        precision, recall, ndcg, hit_ratio  =   self._calculate_basic_metrics(
-            test_matrix, predictions, top_items, top_k
-        )
-        
-        metrics.update({
-            'precision@k': precision,
-            'recall@k': recall,  
-            'ndcg@k': ndcg,
-            'hit_ratio@k': hit_ratio
-        })
-        
-        #   Métricas adicionais se dados de treino disponíveis
-        if train_matrix is not None:
-            coverage    =   self._calculate_coverage(top_items, n_items)
-            diversity   =   self._calculate_diversity_robust(top_items, item_factors, model_type)
-            novelty     =   self._calculate_novelty(top_items, train_matrix)
-            serendipity =   self._calculate_serendipity(top_items, train_matrix, predictions)
-            
-            #   Métricas adicionais
-            map_score   =   self._calculate_map(test_matrix, predictions, top_k)
-            mrr_score   =   self._calculate_mrr(test_matrix, predictions)
-            
-            metrics.update({
-                'coverage@k': coverage,
-                'diversity@k': diversity,
-                'novelty@k': novelty,
-                'serendipity@k': serendipity,
-                'map@k': map_score,
-                'mrr': mrr_score
-            })
-        
-        # Validar métricas
-        metrics = self._validate_metrics(metrics)
-        
-        message =   f"Avaliação concluída para {model_type or 'modelo'}:"
-        log_and_print(path_log, message, "success")
-        for metric, value in metrics.items():
-            message =   f"  {metric}: {value:.4f}"
-            log_and_print(path_log, message, "info")
-        
-        return metrics
+    # ------------------------------------------------------------------ utilitários
+    def _fmeasure(self, precision: float, recall: float) -> float:
+        if precision + recall == 0:
+            return 0.0
+        return 2 * precision * recall / (precision + recall)
 
-    """
-        Cria métricas padrão quando a avaliação falha
-    """
     def _create_default_metrics(self) -> Dict:
         return {
-            'precision@k': 0.0,
-            'recall@k': 0.0,
-            'ndcg@k': 0.0,
-            'hit_ratio@k': 0.0,
-            'coverage@k': 0.0,
-            'diversity@k': 0.5,
-            'novelty@k': 0.5,
-            'serendipity@k': 0.5,
-            'map@k': 0.0,
-            'mrr': 0.0
+            'precision@k': 0.0, 'recall@k': 0.0, 'ndcg@k': 0.0, 'hit_ratio@k': 0.0,
+            'f_measure@k': 0.0, 'fpr@k': 0.0, 'auc': 0.5,
+            'coverage@k': 0.0, 'diversity@k': 0.5, 'novelty@k': 0.5, 'serendipity@k': 0.0,
+            'map@k': 0.0, 'mrr': 0.0, 'gini@k': 0.0,
+            'n_unique_items': 0, 'reachable_test_fraction': 0.0, 'n_eval_users': 0,
         }
-    
-    """
-        Computa predições de forma robusta
-    """
-    def _compute_predictions(self, user_factors: np.ndarray, item_factors: np.ndarray, model_type: str = None) -> np.ndarray:
-        path_log    =   self.cfg.path_log
-        try:
-            #   Verificar se as dimensões são compatíveis
-            if user_factors.shape[1] != item_factors.shape[1]:
-                message =   f"Ajustando dimensões dos fatores: {user_factors.shape[1]} vs {item_factors.shape[1]}"
-                log_and_print(path_log, message, "normal")
-                
-                min_dim         =   min(user_factors.shape[1], item_factors.shape[1])
-                user_factors    =   user_factors[:, :min_dim]
-                item_factors    =   item_factors[:, :min_dim]
-            
-            #   Verificar valores inválidos
-            if np.any(np.isnan(user_factors)) or np.any(np.isinf(user_factors)):
-                message =   "Valores inválidos nos fatores de utilizadores"
-                log_and_print(path_log, message, "warning")
-                user_factors    =   np.nan_to_num(user_factors, 0)
-            
-            if np.any(np.isnan(item_factors)) or np.any(np.isinf(item_factors)):
-                message =   "Valores inválidos nos fatores de itens"
-                log_and_print(path_log, message, "warning")
-                item_factors    =   np.nan_to_num(item_factors, 0)
-            
-            #   Calcular predições
-            predictions =   user_factors @ item_factors.T
-            
-            #   Verificar resultado
-            if np.any(np.isnan(predictions)) or np.any(np.isinf(predictions)):
-                message =   "Valores inválidos nas predições"
-                log_and_print(path_log, message, "warning")
-                predictions =   np.nan_to_num(predictions, 0)
-            
-            #   Adicionar ruído pequeno para quebrar empates
-            noise_scale =   np.std(predictions) * 1e-6
-            if noise_scale > 0:
-                predictions += np.random.normal(0, noise_scale, predictions.shape)
-            
-            return predictions
-            
-        except Exception as e:
-            message =   f"Erro no cálculo de predições: {str(e)}"
-            log_and_print(path_log, message, "error")
-            return None
 
-    """
-        Obtém top-k itens para cada utilizador, excluindo itens já vistos
-    """
-    def _get_top_k_items(self, predictions: np.ndarray, top_k: int, train_matrix: np.ndarray = None) -> np.ndarray:
-        n_users, n_items    =   predictions.shape
-        top_items   =   np.zeros((n_users, top_k), dtype=int)
-        
-        for u in range(n_users):
-            user_scores =   predictions[u].copy()
-            
-            #   Remover itens já vistos no treino
-            if train_matrix is not None:
-                user_scores[train_matrix[u] > 0] = -np.inf
-            
-            #   Obter top-k
-            try:
-                top_indices =   np.argsort(user_scores)[-top_k:][::-1]
-                
-                #   Verificar se temos itens suficientes
-                valid_items =   top_indices[user_scores[top_indices] > -np.inf]
-                
-                if len(valid_items) >= top_k:
-                    top_items[u]    =   top_indices
-                else:
-                    #   Preencher com itens válidos + itens aleatórios
-                    remaining   =   top_k - len(valid_items)
-                    all_items   =   np.arange(n_items)
-                    if train_matrix is not None:
-                        unseen_items    =   all_items[train_matrix[u] == 0]
-                        if len(unseen_items) >= remaining:
-                            random_items    =   np.random.choice(unseen_items, remaining, replace=False)
-                        else:
-                            random_items    =   np.random.choice(all_items, remaining, replace=False)
-                    else:
-                        random_items    =   np.random.choice(all_items, remaining, replace=False)
-                    
-                    combined        =   np.concatenate([valid_items, random_items])
-                    top_items[u]    =   combined[:top_k]
-                    
-            except Exception as e:
-                message =   f"Erro ao obter top-k para utilizador {u}: {str(e)}"
-                log_and_print(self.cfg.path_log, message, "error")
-                
-                #   Fallback: itens aleatórios
-                top_items[u]    =   np.random.choice(n_items, top_k, replace=False)
-        
-        return top_items
+    @staticmethod
+    def _gini(counts: np.ndarray) -> float:
+        counts  =   np.sort(np.asarray(counts, dtype=np.float64))
+        total   =   counts.sum()
+        n       =   len(counts)
+        if n == 0 or total == 0:
+            return 0.0
+        index   =   np.arange(1, n + 1)
+        return float((2 * np.sum(index * counts) - (n + 1) * total) / (n * total))
 
-    """
-        Calcula métricas básicas
-    """
-    def _calculate_basic_metrics(self, test_matrix: np.ndarray, 
-                               predictions: np.ndarray, 
-                               top_k_items: np.ndarray,
-                               top_k: int) -> tuple:
-        
-        n_users =   test_matrix.shape[0]
-        precisions, recalls, ndcgs  =   [], [], []
-        hit_count   =   0
-        
-        for user_idx in range(n_users):
-            actual_items    =   np.where(test_matrix[user_idx] > 0)[0]
-            
-            if len(actual_items) == 0:
-                #   Pular utilizadores sem interações de teste
-                continue  
-                
-            predicted_items =   top_k_items[user_idx]
-            hits        =   np.isin(predicted_items, actual_items)
-            num_hits    =   np.sum(hits)
-            
-            #   Precision@K
-            precision   =   num_hits / top_k if top_k > 0 else 0
-            precisions.append(precision)
-            
-            #   Recall@K  
-            recall  =   num_hits / len(actual_items) if len(actual_items) > 0 else 0
-            recalls.append(recall)
-            
-            #   Hit Ratio
-            if num_hits > 0:
-                hit_count += 1
-            
-            #   NDCG@K
-            dcg =   0
-            for i, item in enumerate(predicted_items):
-                if item in actual_items:
-                    #   i+2 porque log2(1)=0
-                    dcg += 1 / np.log2(i + 2)  
-            
-            #   IDCG (ideal DCG)
-            idcg    =   0
-            ideal_length    =   min(top_k, len(actual_items))
-            for i in range(ideal_length):
-                idcg += 1 / np.log2(i + 2)
-            
-            ndcg    =   dcg / idcg if idcg > 0 else 0
-            ndcgs.append(ndcg)
-        
-        #   Médias das métricas
-        avg_precision   =   np.mean(precisions) if precisions else 0
-        avg_recall      =   np.mean(recalls) if recalls else 0  
-        avg_ndcg        =   np.mean(ndcgs) if ndcgs else 0
-        hit_ratio       =   hit_count / max(1, len([u for u in range(n_users) 
-                                          if np.sum(test_matrix[u]) > 0]))
-        
-        return avg_precision, avg_recall, avg_ndcg, hit_ratio
+    def _compute_predictions(self, user_factors, item_factors, user_biases=None, item_biases=None) -> np.ndarray:
+        scores  =   user_factors @ item_factors.T
+        if item_biases is not None:
+            scores  =   scores + item_biases[np.newaxis, :]
+        if user_biases is not None:
+            scores  =   scores + user_biases[:, np.newaxis]
+        return scores
 
-    """
-        Calcula cobertura do catálogo
-    """
-    def _calculate_coverage(self, top_k_items: np.ndarray, n_items: int) -> float:
-        unique_items    =   np.unique(top_k_items)
-        return len(unique_items) / n_items
+    def _calculate_diversity(self, top_items: np.ndarray, embeddings: Optional[np.ndarray]) -> float:
+        """Diversidade intra-lista: 1 - semelhança média (cosseno) entre os itens de cada lista."""
+        if embeddings is None or top_items.shape[1] < 2:
+            return 0.5
 
-    """
-        Calcula diversidade com tratamento para diferentes modelos
-    """
-    def _calculate_diversity_robust(self, top_k_items: np.ndarray, 
-                                  item_factors: np.ndarray, 
-                                  model_type: str = None) -> float:
+        norms   =   np.linalg.norm(embeddings, axis=1, keepdims=True)
+        norms[norms == 0]   =   1.0
+        emb     =   embeddings / norms
+        k       =   top_items.shape[1]
+
         diversities =   []
-        
-        #   Para CDAE, usar estratégia diferente
-        if model_type   ==  'CDAE':
-            return self._calculate_diversity_cdae(top_k_items)
-        
-        for user_items in top_k_items:
-            if len(user_items) <= 1:
-                #   Máxima diversidade para 1 item
-                diversities.append(1.0)  
-                continue
-                
-            try:
-                #   Usar apenas itens válidos
-                valid_items =   user_items[user_items < len(item_factors)]
-                if len(valid_items) <= 1:
-                    diversities.append(1.0)
-                    continue
-                
-                item_embeddings =   item_factors[valid_items]
-                
-                #   Verificar valores inválidos
-                if np.any(np.isnan(item_embeddings)) or np.any(np.isinf(item_embeddings)):
-                    diversities.append(0.5)  #  Valor neutro
-                    continue
-                
-                #   Normalizar embeddings
-                norms   =   np.linalg.norm(item_embeddings, axis=1, keepdims=True)
-                norms[norms == 0]   =   1
-                item_embeddings_norm    =   item_embeddings / norms
-                
-                #   Calcular similaridade
-                similarity_matrix   =   np.dot(item_embeddings_norm, item_embeddings_norm.T)
-                np.fill_diagonal(similarity_matrix, 0)
-                
-                # Diversidade   =   1 - similaridade média
-                avg_similarity  =   np.mean(similarity_matrix[np.triu_indices_from(similarity_matrix, k=1)])
-                diversity   =   1 - max(0, min(1, avg_similarity))
-                diversities.append(diversity)
-                
-            except Exception as e:
-                message =   f"Erro no cálculo de diversidade: {str(e)}"
-                log_and_print(self.cfg.path_log, message, "error")
-                diversities.append(0.5)  # Valor neutro
-        
-        return np.mean(diversities) if diversities else 0.5
-    
-    """
-        Calcula diversidade específica para CDAE usando IDs dos itens
-    """
-    def _calculate_diversity_cdae(self, top_k_items: np.ndarray) -> float:
-        
-        diversities = []
-        
-        for user_items in top_k_items:
-            if len(user_items) <= 1:
-                diversities.append(1.0)
-                continue
-            
-            #   Para CDAE, usar diversidade baseada na variação dos IDs
-            unique_items    = len(np.unique(user_items))
-            max_diversity   = min(len(user_items), unique_items)
-            diversity = unique_items / len(user_items)
-            diversities.append(diversity)
-        
-        return np.mean(diversities) if diversities else 1.0
+        for start in range(0, len(top_items), 2000):
+            chunk   =   emb[top_items[start:start + 2000]]                  # (u, k, d)
+            sims    =   np.einsum('ukd,uld->ukl', chunk, chunk)             # (u, k, k)
+            off_diag    =   (sims.sum(axis=(1, 2)) - np.trace(sims, axis1=1, axis2=2)) / (k * (k - 1))
+            diversities.append(1.0 - np.clip(off_diag, 0.0, 1.0))
+        return float(np.mean(np.concatenate(diversities)))
 
-    """
-        Calcula novidade dos itens recomendados
-    """
-    def _calculate_novelty(self, top_k_items: np.ndarray, train_matrix: np.ndarray) -> float:
-        item_popularity = np.sum(train_matrix > 0, axis=0)
-        max_popularity  = np.max(item_popularity) if len(item_popularity) > 0 else 1
-        
-        if max_popularity == 0:
-            return 1.0  # Todos os itens são igualmente "novos"
-        
-        novelties = []
-        
-        for user_items in top_k_items:
-            valid_items = user_items[user_items < len(item_popularity)]
-            if len(valid_items) == 0:
-                novelties.append(1.0)
-                continue
-                
-            popularity_scores = item_popularity[valid_items] / max_popularity
-            novelty = np.mean(1 - popularity_scores)
-            novelties.append(max(0, min(1, novelty)))
-        
-        return np.mean(novelties) if novelties else 1.0
-    
-    """
-        Calcula serendipidade das recomendações
-    """
-    def _calculate_serendipity(self, top_k_items: np.ndarray, train_matrix: np.ndarray,
-                             predictions: np.ndarray) -> float:
-        
-        item_popularity = np.sum(train_matrix > 0, axis=0)
-        max_popularity = np.max(item_popularity) if len(item_popularity) > 0 else 1
-        
-        if max_popularity == 0:
-            return 1.0  # Todos os itens são igualmente "serendipitous"
-        
-        serendipities = []
-        
-        for u, user_items in enumerate(top_k_items):
-            valid_items = user_items[user_items < len(item_popularity)]
-            if len(valid_items) == 0:
-                serendipities.append(1.0)
-                continue
-            
-            # Serendipidade = surpresa (baixa popularidade) * relevância (score alto)
-            popularity_scores = item_popularity[valid_items] / max_popularity
-            surprise = 1 - popularity_scores
-            
-            # Obter scores de relevância se disponível
-            if u < len(predictions) and len(valid_items) > 0:
-                max_items = min(len(valid_items), predictions.shape[1])
-                relevance_scores = predictions[u, valid_items[:max_items]]
-                if len(relevance_scores) > 0:
-                    relevance_scores = (relevance_scores - np.min(relevance_scores))
-                    if np.max(relevance_scores) > 0:
-                        relevance_scores = relevance_scores / np.max(relevance_scores)
-                    else:
-                        relevance_scores = np.ones_like(relevance_scores) * 0.5
-                else:
-                    relevance_scores = np.ones(len(valid_items)) * 0.5
-            else:
-                relevance_scores = np.ones(len(valid_items)) * 0.5
-            
-            # Combinar surpresa e relevância
-            serendipity = np.mean(surprise * relevance_scores)
-            serendipities.append(max(0, min(1, serendipity)))
-        
-        return np.mean(serendipities) if serendipities else 1.0
+    def _calculate_novelty(self, top_items: np.ndarray, train_matrix: np.ndarray) -> float:
+        popularity  =   np.sum(train_matrix > 0, axis=0)
+        max_pop     =   popularity.max() if len(popularity) else 0
+        if max_pop == 0:
+            return 1.0
+        return float(np.mean(1.0 - popularity[top_items] / max_pop))
 
-    """
-        Calcula Mean Average Precision
-    """
-    def _calculate_map(self, test_matrix: np.ndarray, predictions: np.ndarray, k: int) -> float:
-        map_scores = []
-        n_users = test_matrix.shape[0]
-        
-        for u in range(n_users):
-            actual_items = np.where(test_matrix[u] > 0)[0]
-            if len(actual_items) == 0:
-                continue
-                
-            user_scores = predictions[u]
-            sorted_indices = np.argsort(user_scores)[::-1][:k]
-            
-            precisions_at_k = []
-            hits = 0
-            
-            for i, item in enumerate(sorted_indices):
-                if item in actual_items:
-                    hits += 1
-                    precisions_at_k.append(hits / (i + 1))
-            
-            if precisions_at_k:
-                map_scores.append(np.mean(precisions_at_k))
-        
-        return np.mean(map_scores) if map_scores else 0
+    def _calculate_serendipity(self, top_items: np.ndarray, train_matrix: np.ndarray,
+                               predictions: np.ndarray) -> float:
+        popularity  =   np.sum(train_matrix > 0, axis=0)
+        max_pop     =   popularity.max() if len(popularity) else 0
+        if max_pop == 0:
+            return 1.0
 
-    """
-        Calcula Mean Reciprocal Rank
-    """
-    def _calculate_mrr(self, test_matrix: np.ndarray, predictions: np.ndarray) -> float:
-        
-        reciprocal_ranks = []
-        n_users = test_matrix.shape[0]
-        
-        for u in range(n_users):
-            actual_items = np.where(test_matrix[u] > 0)[0]
-            if len(actual_items) == 0:
-                continue
-                
-            user_scores = predictions[u]
-            sorted_indices = np.argsort(user_scores)[::-1]
-            
-            for rank, item in enumerate(sorted_indices, 1):
-                if item in actual_items:
-                    reciprocal_ranks.append(1.0 / rank)
-                    break
-            else:
-                reciprocal_ranks.append(0.0)
-        
-        return np.mean(reciprocal_ranks) if reciprocal_ranks else 0
+        surprise    =   1.0 - popularity[top_items] / max_pop
+        rel         =   np.take_along_axis(predictions, top_items, axis=1).astype(np.float64)
+        low, high   =   rel.min(axis=1, keepdims=True), rel.max(axis=1, keepdims=True)
+        span        =   high - low
+        rel_norm    =   np.where(span > 0, (rel - low) / np.where(span > 0, span, 1.0), 0.5)
+        return float(np.mean(np.clip(np.mean(surprise * rel_norm, axis=1), 0, 1)))
 
-    """
-        Valida e corrige métricas inválidas
-    """
     def _validate_metrics(self, metrics: Dict) -> Dict:
-        path_log    =   self.cfg.path_log    
-        validated = {}
-        
+        path_log    =   self.cfg.path_log
+        bounded     =   ['precision@k', 'recall@k', 'ndcg@k', 'hit_ratio@k', 'coverage@k', 'diversity@k',
+                         'novelty@k', 'serendipity@k', 'f_measure@k', 'auc', 'map@k', 'gini@k',
+                         'reachable_test_fraction']
+        validated   =   {}
         for metric, value in metrics.items():
+            value   =   float(value)
             if np.isnan(value) or np.isinf(value):
-                message =   f"Métrica {metric} inválida ({value}), definindo como 0"
-                log_and_print(path_log, message, "warning")
-                validated[metric] = 0.0
+                log_and_print(path_log, f"Métrica {metric} inválida ({value}), definindo como valor padrão", "warning")
+                validated[metric]   =   0.5 if metric == 'auc' else 0.0
             elif value < 0:
-                message =   f"Métrica {metric} negativa ({value}), definindo como 0"
-                log_and_print(path_log, message, "warning")
-                validated[metric] = 0.0
-            elif value > 1 and metric != 'mrr':  # MRR pode ser > 1 teoricamente
-                if metric in ['precision@k', 'recall@k', 'ndcg@k', 'hit_ratio@k', 
-                             'coverage@k', 'diversity@k', 'novelty@k', 'serendipity@k']:
-                    
-                    message =   f"Métrica {metric} > 1 ({value}), limitando a 1"
-                    log_and_print(path_log, message, "warning")
-                    validated[metric] = 1.0
-                else:
-                    validated[metric] = float(value)
+                log_and_print(path_log, f"Métrica {metric} negativa ({value}), definindo como 0", "warning")
+                validated[metric]   =   0.0
+            elif value > 1 and metric in bounded:
+                log_and_print(path_log, f"Métrica {metric} > 1 ({value}), limitando a 1", "warning")
+                validated[metric]   =   1.0
             else:
-                validated[metric] = float(value)
-        
+                validated[metric]   =   value
+        #   Contagens inteiras
+        for key in ('n_unique_items', 'n_eval_users'):
+            if key in validated:
+                validated[key]  =   int(validated[key])
         return validated
 
+    def _save_per_user_metrics(self, per_user_data: List[Dict], model_type: str):
+        if not model_type:
+            return
+        try:
+            model_dir   =   get_model_dir(self.cfg, model_type)
+            os.makedirs(model_dir, exist_ok=True)
+            per_user_path   =   os.path.join(model_dir, 'per_user_metrics.json')
+            with open(per_user_path, 'w', encoding='utf-8') as f:
+                json.dump(sanitize_for_json(per_user_data), f, indent=2, ensure_ascii=False)
+            log_and_print(self.cfg.path_log, f"Métricas por utilizador guardadas em {per_user_path}", "success")
+        except Exception as e:
+            log_and_print(self.cfg.path_log, f"Erro ao guardar métricas por utilizador: {str(e)}", "error")
+
+    # ------------------------------------------------------------------ avaliação
     """
-        Guarda os resultados da avaliação
+        Avalia o desempenho de um modelo de recomendação.
+
+        Fontes de previsões (por ordem de prioridade):
+            1. predictions        : matriz (n_users x n_items) já calculada
+            2. model              : objeto com predict_scores(user_indices)
+            3. user_factors + item_factors (+ biases)
+        Parâmetros:
+            exclude_items_mask    : bool (n_items,) - itens que nunca podem ser recomendados (frios)
+            diversity_embeddings  : (n_items, d) - embeddings comuns para a diversidade
+            save_per_user         : False para avaliações auxiliares (ex: validação)
+    """
+    def evaluate_model(self, test_df: pd.DataFrame,
+                       user_factors: np.ndarray = None,
+                       item_factors: np.ndarray = None,
+                       model: object = None,
+                       user_to_idx: Dict = None,
+                       item_to_idx: Dict = None,
+                       train_matrix: np.ndarray = None,
+                       model_type: str = None,
+                       user_biases: np.ndarray = None,
+                       item_biases: np.ndarray = None,
+                       predictions: np.ndarray = None,
+                       exclude_items_mask: np.ndarray = None,
+                       diversity_embeddings: np.ndarray = None,
+                       save_per_user: bool = True,
+                       top_k: int = None) -> Dict:
+        path_log    =   self.cfg.path_log
+        k           =   int(top_k or self.cfg.evaluation_top_k)
+
+        try:
+            n_users =   len(user_to_idx)
+            n_items =   len(item_to_idx)
+
+            if test_df is None or len(test_df) == 0:
+                log_and_print(path_log, "Conjunto de avaliação vazio", "error")
+                return self._validate_metrics(self._create_default_metrics())
+
+            #   ---- previsões
+            if predictions is not None:
+                scores_matrix   =   np.asarray(predictions)
+            elif model is not None and hasattr(model, 'predict_scores'):
+                scores_matrix   =   np.asarray(model.predict_scores(np.arange(n_users)))
+            elif user_factors is not None and item_factors is not None:
+                scores_matrix   =   self._compute_predictions(user_factors, item_factors, user_biases, item_biases)
+            else:
+                raise ValueError("É necessário fornecer 'predictions', 'model' ou user_factors+item_factors")
+
+            if scores_matrix.shape != (n_users, n_items):
+                raise ValueError(f"Dimensão das previsões {scores_matrix.shape} != ({n_users}, {n_items})")
+            scores_matrix   =   scores_matrix.astype(np.float32, copy=False)
+
+            test_matrix =   build_interaction_matrix(test_df, n_users, n_items, binary=True)
+            seen_matrix =   (train_matrix > 0) if train_matrix is not None else np.zeros((n_users, n_items), dtype=bool)
+            cold        =   np.asarray(exclude_items_mask, dtype=bool) if exclude_items_mask is not None else np.zeros(n_items, dtype=bool)
+
+            #   ---- listas top-k e métricas por utilizador
+            top_items   =   np.zeros((n_users, k), dtype=np.int64)
+            per_user    =   []
+            acc         =   {key: [] for key in ['precision', 'recall', 'ndcg', 'hit', 'ap', 'rr', 'auc', 'fpr']}
+            reachable_total, test_total =   0, 0
+            discounts   =   1.0 / np.log2(np.arange(2, k + 2))
+
+            for u in range(n_users):
+                blocked =   seen_matrix[u] | cold
+                s       =   scores_matrix[u].copy()
+                s[blocked]  =   -np.inf
+
+                kk  =   min(k, int((~blocked).sum()))
+                if kk == 0:
+                    continue
+                top =   np.argpartition(-s, kk - 1)[:kk]
+                top =   top[np.argsort(-s[top], kind='stable')]
+                top_items[u, :kk]   =   top
+                if kk < k:
+                    top_items[u, kk:]   =   top[-1]
+
+                test_row    =   test_matrix[u] > 0
+                n_actual    =   int(test_row.sum())
+                if n_actual == 0:
+                    continue
+
+                candidates  =   ~blocked
+                pos_mask    =   test_row & candidates
+                n_pos       =   int(pos_mask.sum())
+                reachable_total +=  n_pos
+                test_total      +=  n_actual
+
+                hits    =   test_row[top].astype(np.float64)
+                n_hits  =   hits.sum()
+
+                precision   =   n_hits / k
+                recall      =   n_hits / n_actual
+                dcg         =   float(np.sum(hits * discounts[:len(hits)]))
+                idcg        =   float(np.sum(discounts[:min(n_actual, k)]))
+                ndcg        =   dcg / idcg if idcg > 0 else 0.0
+                #   AP@k padrão
+                cum_hits    =   np.cumsum(hits)
+                ap          =   float(np.sum(cum_hits / np.arange(1, len(hits) + 1) * hits) / min(k, n_actual))
+
+                s_cand  =   s[candidates]
+                pos_cand    =   pos_mask[candidates]
+                n_neg   =   len(s_cand) - n_pos
+
+                if n_pos > 0 and n_neg > 0:
+                    ranks   =   rankdata(s_cand)
+                    auc     =   (ranks[pos_cand].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+                    best    =   s_cand[pos_cand].max()
+                    rr      =   1.0 / (1.0 + float((s_cand > best).sum()))
+                    fpr     =   (kk - n_hits) / n_neg
+                    acc['auc'].append(auc)
+                    acc['fpr'].append(fpr)
+                else:
+                    rr  =   0.0
+
+                acc['precision'].append(precision)
+                acc['recall'].append(recall)
+                acc['ndcg'].append(ndcg)
+                acc['hit'].append(1.0 if n_hits > 0 else 0.0)
+                acc['ap'].append(ap)
+                acc['rr'].append(rr)
+
+                per_user.append({
+                    'user_idx': int(u), 'n_test_items': n_actual, 'hits': int(n_hits),
+                    'precision@k': float(precision), 'recall@k': float(recall), 'ndcg@k': float(ndcg),
+                    'ap@k': ap, 'rr': float(rr)
+                })
+
+            n_eval  =   len(acc['precision'])
+            if n_eval == 0:
+                log_and_print(path_log, "Nenhum utilizador com itens de teste", "error")
+                return self._validate_metrics(self._create_default_metrics())
+
+            precision   =   float(np.mean(acc['precision']))
+            recall      =   float(np.mean(acc['recall']))
+
+            metrics =   {
+                'precision@k':  precision,
+                'recall@k':     recall,
+                'ndcg@k':       float(np.mean(acc['ndcg'])),
+                'hit_ratio@k':  float(np.mean(acc['hit'])),
+                'f_measure@k':  self._fmeasure(precision, recall),
+                'fpr@k':        float(np.mean(acc['fpr'])) if acc['fpr'] else 0.0,
+                'auc':          float(np.mean(acc['auc'])) if acc['auc'] else 0.5,
+                'map@k':        float(np.mean(acc['ap'])),
+                'mrr':          float(np.mean(acc['rr'])),
+            }
+
+            #   ---- métricas beyond-accuracy (todos os utilizadores)
+            unique_items, counts    =   np.unique(top_items, return_counts=True)
+            all_counts  =   np.zeros(n_items)
+            all_counts[unique_items]    =   counts
+            metrics['coverage@k']       =   len(unique_items) / n_items
+            metrics['n_unique_items']   =   len(unique_items)
+            metrics['gini@k']           =   self._gini(all_counts)
+
+            embeddings  =   diversity_embeddings
+            if embeddings is None and item_factors is not None:
+                embeddings  =   item_factors
+            if embeddings is None and model is not None and hasattr(model, 'get_item_embeddings'):
+                try:
+                    embeddings  =   model.get_item_embeddings()
+                except Exception:
+                    embeddings  =   None
+            metrics['diversity@k']  =   self._calculate_diversity(top_items, embeddings)
+
+            if train_matrix is not None:
+                metrics['novelty@k']        =   self._calculate_novelty(top_items, train_matrix)
+                metrics['serendipity@k']    =   self._calculate_serendipity(top_items, train_matrix, scores_matrix)
+            else:
+                metrics['novelty@k'], metrics['serendipity@k']  =   0.5, 0.0
+
+            metrics['reachable_test_fraction']  =   reachable_total / max(test_total, 1)
+            metrics['n_eval_users']             =   n_eval
+
+            metrics =   self._validate_metrics(metrics)
+
+            if save_per_user:
+                self._save_per_user_metrics(per_user, model_type)
+
+            message =   (
+                f"Avaliação {model_type or ''} (k={k}, {n_eval} utilizadores): "
+                f"P={metrics['precision@k']:.4f} R={metrics['recall@k']:.4f} "
+                f"NDCG={metrics['ndcg@k']:.4f} HR={metrics['hit_ratio@k']:.4f} "
+                f"MAP={metrics['map@k']:.4f} Cov={metrics['coverage@k']:.4f}"
+            )
+            log_and_print(path_log, message, "info")
+            return metrics
+
+        except Exception as e:
+            log_and_print(path_log, f"Erro na avaliação: {str(e)}", "error")
+            import traceback
+            traceback.print_exc()
+            return self._validate_metrics(self._create_default_metrics())
+
+    """
+        Guarda resultados de avaliação em JSON
     """
     def save_results(self, results: Dict, results_path: str = None) -> None:
-        
         if results_path is None:
-            results_path = self.cfg.path_06_collaborative_models_results_json_file
-        
-        # Criar diretório se necessário
+            results_path    =   self.cfg.path_06_collaborative_models_results_json_file
+
         os.makedirs(os.path.dirname(results_path), exist_ok=True)
-        
-        with open(results_path, 'w') as f:
-            json.dump(results, f, indent=4)
-        
+        with open(results_path, 'w', encoding='utf-8') as f:
+            json.dump(sanitize_for_json(results), f, indent=4)
+
         log_and_print(self.cfg.path_log, f"Resultados da avaliação guardados em {results_path}", "info")
 
 
 def main():
-    #   Carregar configuração
-    cfg =   MyConfiguration.get_instance(ProjectPhase.COLLABORATIVE)
+    """Avaliação rápida do BPR (exemplo). A comparação completa é feita no utils_6_7."""
+    from utils.u6_collaborative.utils_6_12_common import load_mappings, load_train_matrix
+    from utils.u6_collaborative.utils_6_2_model_bpr import BPRModel
 
+    cfg =   MyConfiguration.get_instance(ProjectPhase.COLLABORATIVE)
     cfg.set_path_log(cfg.path_log_collaborative_1_main)
     path_log    =   cfg.path_log
 
     evaluator   =   Evaluator(cfg)
+    test_df     =   pd.read_csv(cfg.path_06_collaborative_test_csv_file)
+    user_to_idx, item_to_idx    =   load_mappings(cfg)
+    n_users, n_items            =   len(user_to_idx), len(item_to_idx)
 
-    #   Carregar test
-    test_df =   pd.read_csv(cfg.path_06_collaborative_test_csv_file)
+    train_matrix    =   load_train_matrix(cfg, n_users, n_items)
+    cold            =   get_cold_items_mask(train_matrix, getattr(cfg, 'min_item_interactions', 1))
 
-    #   Carregar mapeamentos
-    with open(cfg.path_06_collaborative_user_mapping, 'rb') as f:
-        user_to_idx =   pickle.load(f)
-    with open(cfg.path_06_collaborative_item_mapping, 'rb') as f:
-        item_to_idx =   pickle.load(f)
-
-    #   Tentar carregar modelo BPR como exemplo
-    # bpr_model_path  =   cfg.dir_06_collaborative_model.replace('.npz', '_bpr.npz')
-    bpr_model_path  =   cfg.path_06_collaborative_model_bpr
-    if os.path.exists(bpr_model_path):
-        model_data      =   np.load(bpr_model_path)
-        user_factors    =   model_data['user_factors']
-        item_factors    =   model_data['item_factors']
-
-        #   Carregar matriz de treino
-        train_df    = pd.read_csv(cfg.path_06_collaborative_train_csv_file)
-        
-        n_users =   len(user_to_idx)
-        n_items =   len(item_to_idx)
-        
-        train_matrix    =   np.zeros((n_users, n_items))
-
-        for _, row in train_df.iterrows():
-            train_matrix[row['user_idx'], row['item_idx']] = row['rating']
-         
-        #   Avaliar modelo
-        results =   evaluator.evaluate_model(
-            test_df, user_factors, item_factors, 
-            user_to_idx, item_to_idx, train_matrix, 
-            model_type='BPR'
-        )
-
-        evaluator.save_results(results)
-        log_and_print(path_log, "Avaliação de exemplo concluída.", "success")
-    else:
-        log_and_print(path_log, "Modelo BPR não encontrado para teste.", "error")
-
-
-
-
+    model   =   BPRModel(cfg)
+    model.load_model()
+    results =   evaluator.evaluate_model(
+        test_df, model=model, user_to_idx=user_to_idx, item_to_idx=item_to_idx,
+        train_matrix=train_matrix, model_type='BPR', exclude_items_mask=cold
+    )
+    evaluator.save_results(results)
+    log_and_print(path_log, "Avaliação de exemplo concluída.", "success")
 
 
 if __name__ == "__main__":

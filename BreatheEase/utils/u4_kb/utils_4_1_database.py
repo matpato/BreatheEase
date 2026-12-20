@@ -1,3 +1,19 @@
+#########################################################################################
+#                                                                                       #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
+#                                                                                       #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
+#                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
+#                                                                                       #
+#########################################################################################
+
 # from itertools import product
 # from pickle import TRUE
 # import pymysql
@@ -637,7 +653,7 @@ def get_similar(cfg, tablename, quart, sim, norm=None):
 
     # global mydb, result
     mydb        =   None
-    result      =   None
+    result      =   pd.DataFrame(columns=['comp_1', 'comp_2'])
     mycursor    =   None
     try:
         #   Abrir ligação com o banco de dados
@@ -660,8 +676,10 @@ def get_similar(cfg, tablename, quart, sim, norm=None):
        
         result  =   mycursor.fetchall()
 
-        if len( result ) != 0:
-            result  =   pd.DataFrame( np.array( result ), columns=['comp_1', 'comp_2'] )
+        if result and len(result) != 0:
+            result  =   pd.DataFrame(np.array(result), columns=['comp_1', 'comp_2'])
+        else:
+            result  =   pd.DataFrame(columns=['comp_1', 'comp_2'])
 
     except Error as e:
         message =   f"Erro ao conectar ao MySQL: {e}"
@@ -898,7 +916,7 @@ def drop_duplicates(cfg, tablename):
         mycursor    =   mydb.cursor()
         
         #   Preparar consulta SQL para ler um registo na base de dados        
-        sql =   "delete t1 from {tablename} t1 inner join {tablename} t2 \
+        sql =   f"delete t1 from {tablename} t1 inner join {tablename} t2 \
             where t1.id < t2.id and t1.comp_1 = t2.comp_1 and t1.comp_2 = t2.comp_2;"
         mycursor.execute( sql )
 

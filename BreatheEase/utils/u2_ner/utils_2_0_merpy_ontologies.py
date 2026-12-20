@@ -1,12 +1,16 @@
 #########################################################################################
 #                                                                                       #
-#   @author:    Fábio Rainho                                                            #
-#   @email:     a45330@alunos.isel.pt                                                   #
-#   @date:      23 MAR 2025                                                             #
-#   @version:   1.0                                                                     #
+#   BreatheEase Scholar                                                                 #
+#   Dissertação de Mestrado em Engenharia Informática e de Computadores (MEIC)          #
+#   ISEL - Instituto Superior de Engenharia de Lisboa                                   #
 #                                                                                       #
-#   ISEL                                                                                #
+#   @author:       Fábio Rainho                                                         #
+#   @email:                                                                             #
+#   @date:         23 MAR 2025                                                          #
+#   @version:      1.0                                                                  #
 #                                                                                       #
+#   @supervisors:  Matilde Pós-de-Mina Pato, Nuno Miguel Soares Datia                   #
+#   @license:      MIT (ver LICENSE.txt)                                                #
 #                                                                                       #
 #########################################################################################
 
@@ -82,6 +86,7 @@ def install_gawk(path_log: str) -> bool:
     Args:
         path_log (str): Caminho do arquivo de log para registro de operações.
 """
+""" 
 def merpy_download(path_log: str) -> None:
     log_and_print(path_log, "Iniciando download de léxicos", "normal")
     try:
@@ -119,7 +124,81 @@ def merpy_download(path_log: str) -> None:
     except Exception:
         log_and_print(path_log, "Problema durante download/processamento dos léxicos:", "error")
         traceback.print_exc()
-        sys.exit(1)
+        sys.exit(1) 
+"""
+
+def merpy_download(path_log: str) -> None:
+    log_and_print(path_log, "Iniciando download de léxicos", "normal")
+    
+    # Diretório de dados do Merpy
+    merpy_base = os.path.dirname(merpy.__file__)
+    merpy_data_dir = os.path.join(merpy_base, 'MER', 'data')
+    log_and_print(path_log, f"Diretório de dados do Merpy: {merpy_data_dir}", "info")
+    
+    # Lista de léxicos com nome e URL
+    lexicons = [
+        ("doid", "http://purl.obolibrary.org/obo/doid.owl"),
+        ("hpo",  "http://purl.obolibrary.org/obo/hp.owl"),
+        ("chebi","http://purl.obolibrary.org/obo/chebi/chebi_lite.owl"),
+        ("go",   "http://purl.obolibrary.org/obo/go.owl"),
+        ("hp",   "http://purl.obolibrary.org/obo/hp.owl"),
+    ]
+
+    for name, url in lexicons:
+        log_and_print(path_log, f"Baixando e processando {name}...", "info")
+        
+        # Caminho completo para o arquivo OWL no diretório de dados
+        filename = os.path.join(merpy_data_dir, f"{name}.owl")
+        
+        # Download com wget
+        try:
+            subprocess.run(["wget", "-O", filename, url], check=True, capture_output=True)
+            log_and_print(path_log, f"Download de {name} concluído com wget.", "success")
+        except subprocess.CalledProcessError as wget_err:
+            log_and_print(path_log, f"Falha no download com wget: {wget_err}", "error")
+            continue
+
+        # Processar o léxico (gera os arquivos *_data.txt, *_lexicon.txt)
+        try:
+            merpy.process_lexicon(name, ltype="owl")
+            log_and_print(path_log, f"Processamento de {name} concluído.", "success")
+        except Exception as e:
+            log_and_print(path_log, f"Erro no processamento de {name}: {e}", "error")
+            continue
+
+        # Verificar se os arquivos de dados foram criados
+        data_file = os.path.join(merpy_data_dir, f"{name}_data.txt")
+        lexicon_file = os.path.join(merpy_data_dir, f"{name}_lexicon.txt")
+        if os.path.exists(data_file) and os.path.exists(lexicon_file):
+            log_and_print(path_log, f"Arquivos de dados para {name} criados com sucesso.", "success")
+        else:
+            log_and_print(path_log, f"ATENÇÃO: Arquivos de dados para {name} não encontrados após processamento.", "warning")
+            # listar conteúdo do diretório para depuração
+            files = os.listdir(merpy_data_dir)
+            log_and_print(path_log, f"Arquivos em {merpy_data_dir}: {files}", "info")
+
+        # Limpeza opcional (ignorar erros)
+        try:
+            merpy.delete_obsolete(name)
+        except Exception as e:
+            log_and_print(path_log, f"Aviso: delete_obsolete falhou para {name}: {e}", "warning")
+
+        if name in ["hpo", "chebi"]:
+            try:
+                merpy.delete_entity("protein", name)
+            except Exception as e:
+                log_and_print(path_log, f"Aviso: delete_entity('protein', {name}) falhou: {e}", "warning")
+
+        if name == "chebi":
+            try:
+                merpy.delete_entity("polypeptide chain", name)
+                merpy.delete_entity("one", name)
+            except Exception as e:
+                log_and_print(path_log, f"Aviso: delete_entity para chebi falhou: {e}", "warning")
+
+    # Listar léxicos carregados
+    log_and_print(path_log, "Léxicos disponíveis no Merpy:", "info")
+    merpy.show_lexicons()
 
 """
     Objetivo:
@@ -177,7 +256,7 @@ def merpy_copy_ontologies(path_log: str, dest_dir: str, lexicon_candidates: List
             log_and_print(path_log, message_success, "success")
 
         except Exception as e:
-            print(" ⚠️ Erro ao copiar", lex, "→", e)
+            print(" Erro ao copiar", lex, "→", e)
             message_error   =   f"Falha ao copiar {lex} → {e}"
             log_and_print(path_log, message_error, "error")
 
