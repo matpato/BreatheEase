@@ -9,12 +9,11 @@
 <h1 align="center">BreatheEase Scholar</h1>
 <h3 align="center">Sistema de Recomendação Baseado na Aprendizagem Automática para Investigação em Doenças Respiratórias</h3>
 
-<p align="center">
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white" alt="Python"></a>
-  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-necess%C3%A1rio%20%2F%20required-2496ED?logo=docker&logoColor=white" alt="Docker"></a>
-  <a href="https://www.mysql.com/"><img src="https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white" alt="MySQL"></a>
-  <a href="./LICENSE.txt"><img src="https://img.shields.io/badge/Licen%C3%A7a%20%2F%20License-MIT-green.svg" alt="MIT"></a>
-</p>
+[![made-with-python](https://img.shields.io/badge/Made%20with-Python-1f425f.svg)](https://www.python.org/)
+[![Docker](https://img.shields.io/badge/Docker-Available-blue.svg)](https://www.docker.com/)
+[![MySql](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)
+[![Licença](https://img.shields.io/badge/Licen%C3%A7a%20%2F%20License-MIT-green.svg)](https://img.shields.io/badge/Licen%C3%A7a%20%2F%20License-MIT-green.svg)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25065065.svg)](https://doi.org/10.5281/zenodo.25065065)
 
 
 ---
